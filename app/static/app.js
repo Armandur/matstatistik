@@ -155,6 +155,50 @@ async function loadPrivateLabel() {
   $("#plMatrix").innerHTML = head + body + "</tbody></table>";
 }
 
+async function loadOrigin() {
+  const d = await get("/api/origin");
+  const maxSw = Math.max(...d.chains.map((c) => c.swedish_pct || 0), 1);
+  $("#originChains").innerHTML = d.chains
+    .map((c) => {
+      const lowCov = c.coverage_pct != null && c.coverage_pct < 25;
+      const cov = `täckning ${c.coverage_pct} %${lowCov ? " ⚠" : ""}`;
+      const val = c.swedish_pct == null ? "för lite data" : `<b>${c.swedish_pct} % svenskt</b>`;
+      return `<div class="wr">
+        <span class="lbl">${esc(c.label)}</span>
+        <span class="bar"><span class="fill" style="width:${((c.swedish_pct || 0) / maxSw) * 100}%;background:${c.color};opacity:${lowCov ? 0.45 : 1}"></span></span>
+        <span class="val">${val} · <span style="color:var(--muted)">${cov}</span></span>
+      </div>`;
+    })
+    .join("");
+  const maxC = Math.max(...d.countries.map((c) => c.count), 1);
+  $("#originCountries").innerHTML = d.countries
+    .map(
+      (c) => `<div class="wr">
+        <span class="lbl">${esc(c.name)}</span>
+        <span class="bar"><span class="fill" style="width:${(c.count / maxC) * 100}%;background:${c.name === "Sverige" ? "#3ddc84" : "#6ea8fe"}"></span></span>
+        <span class="val"><b>${c.pct} %</b> · ${num(c.count)}</span>
+      </div>`
+    )
+    .join("");
+  const order = d.chain_order;
+  const head =
+    `<table class="matrix"><thead><tr><th>Kategori</th>` +
+    order.map((ch) => `<th class="num"><span class="dot" style="background:${d.chain_meta[ch].color}"></span>${esc(d.chain_meta[ch].label)}</th>`).join("") +
+    `</tr></thead><tbody>`;
+  const body = d.categories
+    .map((c) => {
+      const best = order.reduce((b, ch) => ((c.swedish[ch] ?? -1) > (c.swedish[b] ?? -1) ? ch : b), order[0]);
+      return `<tr><td class="lead">${esc(c.label)}</td>${order
+        .map((ch) => {
+          const v = c.swedish[ch];
+          return `<td class="num ${ch === best && v != null ? "best" : ""}" title="${c.counts[ch]} varor med känt ursprung">${v == null ? "-" : v + " %"}</td>`;
+        })
+        .join("")}</tr>`;
+    })
+    .join("");
+  $("#originMatrix").innerHTML = head + body + "</tbody></table>";
+}
+
 let prodOffset = 0;
 const PAGE = 100;
 
@@ -194,7 +238,7 @@ $("#moreBtn").addEventListener("click", () => loadProducts(false));
 
 (async () => {
   try {
-    await Promise.all([loadSummary(), loadH2H(), loadCategories(), loadAssortment(), loadPrivateLabel()]);
+    await Promise.all([loadSummary(), loadH2H(), loadCategories(), loadAssortment(), loadPrivateLabel(), loadOrigin()]);
     await loadProducts(true);
   } catch (e) {
     console.error(e);

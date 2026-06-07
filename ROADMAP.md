@@ -13,13 +13,14 @@
   i katalogen), övriga via `private_brands`. ICA/Coop-jämförpris hämtas som snitt ur
   `catalog_store_prices` (glest i `catalog_products`).
 
+- **Ursprung / svenskandel** - svenskandel per kedja/kategori + topp-ursprungsländer. Origin ur
+  `catalog_products.origin` (Axfood via `ean_cache`, code-join). Täckning visas (ICA bara ~8 %, tunt).
+  Lättviktig landnormalisering (`.capitalize()`, svensk = "Sverige" i ursprungslistan), ingen babel.
+
 ## Nästa (tvärsnitt, signal direkt - ingen historik krävs)
 
-- **Ursprung / svenskandel** - andel svenskt per kedja/kategori ur `catalog_products.origin`
-  (+ `ean_cache` för Axfood). Kräver landnormalisering (kopiera `api/countries` eller babel direkt).
-- **Sortimentsbredd/täckning** - antal distinkta varor per kedja per kategori; vem har bredast utbud,
-  vilka luckor.
-- **Jämförpris-anomalier** - samma EAN, stor skillnad i `comparison_value` (kr/kg|l|st).
+- **Jämförpris-anomalier** - samma EAN, stor skillnad i `comparison_value` (kr/kg|l|st). Representativt
+  jämförpris finns nu på katalograderna (snitt över butiker för ICA/Coop), så detta är ett litet steg.
 
 ## Senare
 

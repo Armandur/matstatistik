@@ -67,9 +67,17 @@ def _representative_cmp(row, store_means):
     return (cv, norm_unit(row["comparison_unit"])) if cv and cv > 0 else (None, None)
 
 
+def _load_axfood_origin():
+    """{code: origin} ur ean_cache - Willys/Hemköp saknar origin i catalog_products (det ligger på
+    Axfood-koden i ean_cache). product_id för dessa kedjor ÄR Axfood-koden."""
+    return {r["code"]: r["origin"]
+            for r in query("SELECT code, origin FROM ean_cache WHERE origin IS NOT NULL AND origin <> ''")}
+
+
 def _load_products():
     """Normaliserade katalograder (en per (chain, product_id) med giltig EAN och representativt pris)."""
     store_means = _load_store_means()
+    axfood_origin = _load_axfood_origin()
     rows = query(
         "SELECT chain, product_id, ean, name, brand, origin, price, price_min, price_max, "
         "comparison_value, comparison_unit, category_raw "
@@ -94,7 +102,7 @@ def _load_products():
             "manufacturer": manufacturer_canonical(r["brand"]),
             "manufacturer_key": manufacturer_key(r["brand"]),
             "private_label": is_private_label(r["chain"], r["brand"], ean),
-            "origin": r["origin"],
+            "origin": axfood_origin.get(r["product_id"]) if r["chain"] in ("willys", "hemkop") else r["origin"],
             "price": round(price, 2),
             "comparison_value": cmp_value,
             "comparison_unit": cmp_unit,
