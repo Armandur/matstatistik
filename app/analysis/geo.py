@@ -299,8 +299,8 @@ def price_by_lan():
 
 def region_geojson(level="lan", metric="price"):
     """Choropleth-GeoJSON: län- eller kommun-polygoner (förenklade) + ett mått per region.
-    metric='price' = genomsnittligt ICA-prisindex (kommun gallras till >=3 ICA-butiker, annars brus);
-    metric='density' = butiker per 10 000 inv. (bara kommun; robust överallt)."""
+    metric='price' = genomsnittligt ICA-prisindex (alla kommuner med >=1 mätt ICA-butik; popupen
+    visar antal butiker så låg-n syns); metric='density' = butiker per 10 000 inv. (robust överallt)."""
     level = "kommun" if level == "kommun" else "lan"
     simp = 0.005 if level == "kommun" else 0.02
 
@@ -316,11 +316,10 @@ def region_geojson(level="lan", metric="price"):
         kind, label = "density", "Butiker per 10 000 inv."
     else:
         key = "kommunkod" if level == "kommun" else "lanskod"
-        having = "HAVING count(*) >= 3" if level == "kommun" else ""
         rows = query(
             f"WITH idx AS (SELECT g.{key} AS rk, round(avg(spi.price_index),1) AS val, count(*) AS n "
             "FROM matstat.store_price_index spi JOIN matstat.store_geo g USING (chain, store_id) "
-            f"WHERE spi.chain='ica' AND spi.n_products>=:min GROUP BY g.{key} {having}) "
+            f"WHERE spi.chain='ica' AND spi.n_products>=:min GROUP BY g.{key}) "
             f"SELECT t.namn, idx.val, idx.n, ST_AsGeoJSON(ST_Simplify(t.geom,:simp)) AS geojson "
             f"FROM matstat.{level} t LEFT JOIN idx ON idx.rk=t.{key}",
             {"min": _MIN_PRODUCTS, "simp": simp},
