@@ -1,0 +1,53 @@
+# Matstatistik
+
+Statistik- och analysapp ovanpå [matbutiker](../matbutiker)-datan. Visualiserar svensk
+dagligvarudata: prisjämförelse mellan kedjor, sortiment, ursprung och (planerat) geografiska
+mönster och prisutveckling över tid.
+
+Appen är **helt fristående** från matbutiker - den delar bara **Postgres (read-only)**. Den
+skriver aldrig till matbutikers tabeller och anropar aldrig matbutikers API. Tunga aggregat går
+direkt mot Postgres (se [STATS.md i matbutiker](../matbutiker/STATS.md) för bakgrund och hårda
+begränsningar).
+
+## Första analysen: prisjämförelse mellan kedjor
+
+Tvärsnitt ur katalogdatan (ej tidsserie - historiken är än så länge bara några dagar):
+
+- **Kedjeöversikt** - antal katalogvaror per kedja, snittpris, hur många som matchar en annan kedja.
+- **Vem är billigast** - andel matchade varor (samma EAN i >= 2 kedjor) där varje kedja har lägst pris,
+  plus parvisa tvekamper (hur ofta A < B, snittskillnad).
+- **Per kategori** - vilken kedja vinner flest matchade varor per kanonisk kategori + median-prisspann.
+- **Matchade varor** - bläddringsbar lista: pris per kedja, billigast, prisspridning. Filtrera/sortera.
+
+Samma EAN = samma fysiska vara, så råpriset är direkt jämförbart mellan kedjor. Grupper med
+osannolikt pris-spann (max/min > 10x = källskräp) utesluts konsekvent ur all statistik.
+
+## Köra lokalt
+
+```bash
+uv venv && uv pip install -e .
+cp .env.example .env   # fyll i DATABASE_URL (read-only matstat-roll, se nedan)
+.venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8800
+```
+
+Nås på `ubuntu-ai:8800`. Servern förvärmer ett katalog-snapshot i minnet vid uppstart
+(~10 s, ~180k varor; cachas och laddas om enligt `CATALOG_TTL_SECONDS`).
+
+## Read-only Postgres-roll
+
+Appen kör som rollen `matstat` som bara har `SELECT`. Skapa den en gång (som superuser/`fyndkartan`):
+
+```sql
+CREATE ROLE matstat LOGIN PASSWORD '<välj>';
+GRANT CONNECT ON DATABASE fyndkartan TO matstat;
+GRANT USAGE ON SCHEMA public TO matstat;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO matstat;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO matstat;
+```
+
+Lösenordet ligger i `.env` (incheckas inte). Verifierat read-only: `CREATE TABLE`/`UPDATE` nekas.
+
+## Status
+
+Steg 1 (prisjämförelse) byggt. Planerat: private label vs branded, ursprung/svenskandel,
+sortimentsbredd, geo/SCB-lager (karta), och tidsserier när historiken vuxit. Se `ROADMAP.md`.

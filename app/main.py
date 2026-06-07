@@ -1,0 +1,68 @@
+"""FastAPI-app: statistik/analys ovanpå matbutiker-datan (Postgres read-only).
+
+Serverar en liten frontend (Jinja-skal + vanilla JS + Chart.js/Leaflet via CDN) och ett
+internt JSON-API som frontend hämtar från. All tung aggregering sker mot katalog-snapshotet
+i minnet (catalog.py), aldrig live mot PG per request."""
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, Query
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from starlette.requests import Request
+
+from .analysis import catalog, price_compare
+from .normalize import load_maps
+
+BASE = Path(__file__).resolve().parent
+templates = Jinja2Templates(directory=str(BASE / "templates"))
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    load_maps()       # kategori/tillverkar-mappning ur PG
+    catalog.warm()    # förvärm katalog-snapshotet (annars lat vid första request)
+    yield
+
+
+app = FastAPI(title="Matstatistik", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=str(BASE / "static")), name="static")
+
+
+@app.get("/", response_class=HTMLResponse)
+def index(request: Request):
+    return templates.TemplateResponse(request, "index.html")
+
+
+@app.get("/healthz")
+def healthz():
+    return {"ok": True, "cache_age_seconds": catalog.cache_age_seconds()}
+
+
+@app.get("/api/summary")
+def api_summary():
+    return price_compare.chain_summary()
+
+
+@app.get("/api/head-to-head")
+def api_head_to_head(min_chains: int = Query(2, ge=2, le=5)):
+    return price_compare.head_to_head(min_chains=min_chains)
+
+
+@app.get("/api/categories")
+def api_categories(min_chains: int = Query(2, ge=2, le=5)):
+    return price_compare.category_comparison(min_chains=min_chains)
+
+
+@app.get("/api/products")
+def api_products(
+    category: str | None = None,
+    min_chains: int = Query(2, ge=2, le=5),
+    sort: str = "spread",
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+):
+    return price_compare.matched_products(
+        category=category or None, min_chains=min_chains, sort=sort, limit=limit, offset=offset
+    )

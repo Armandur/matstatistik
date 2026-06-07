@@ -1,0 +1,136 @@
+"use strict";
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const kr = (n) => (n == null ? "-" : n.toFixed(2).replace(".", ",") + " kr");
+const num = (n) => (n == null ? "-" : n.toLocaleString("sv-SE"));
+
+async function get(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(url + " -> " + r.status);
+  return r.json();
+}
+
+function cacheText(sec) {
+  if (sec == null) return "";
+  if (sec < 90) return `Data laddad nyss`;
+  return `Data cachad för ${Math.round(sec / 60)} min sedan`;
+}
+
+async function loadSummary() {
+  const d = await get("/api/summary");
+  $("#cacheInfo").textContent =
+    `${num(d.total_matched_eans)} varor matchar minst en annan kedja · ${cacheText(d.cache_age_seconds)}`;
+  $("#summaryCards").innerHTML = d.chains
+    .map(
+      (c) => `<div class="card" style="--c:${c.color}">
+        <div class="name">${esc(c.label)}</div>
+        <div class="big">${num(c.products)}</div>
+        <div class="row"><span>varor</span><span>snitt ${kr(c.avg_price)}</span></div>
+        <div class="row"><span>matchade</span><span>${num(c.matched)}</span></div>
+      </div>`
+    )
+    .join("");
+}
+
+async function loadH2H() {
+  const d = await get("/api/head-to-head");
+  const max = Math.max(...d.chains.map((c) => c.win_rate || 0), 1);
+  $("#winRates").innerHTML = d.chains
+    .filter((c) => c.participations > 0)
+    .map(
+      (c) => `<div class="wr">
+        <span class="lbl">${esc(c.label)}</span>
+        <span class="bar"><span class="fill" style="width:${((c.win_rate || 0) / max) * 100}%;background:${c.color}"></span></span>
+        <span class="val"><b>${c.win_rate == null ? "-" : c.win_rate + " %"}</b> · ${num(c.wins)}/${num(c.participations)}</span>
+      </div>`
+    )
+    .join("");
+  $("#pairs").innerHTML = d.pairs
+    .map((p) => {
+      const tot = p.a_cheaper + p.b_cheaper + p.tie || 1;
+      const bPct = (100 * p.b_cheaper / p.n).toFixed(1);
+      return `<div class="pair">
+        <div class="head"><span class="vs">${esc(p.a_label)} vs ${esc(p.b_label)}</span><span class="n">${num(p.n)} varor</span></div>
+        <div class="split">
+          <span style="width:${(p.a_cheaper / tot) * 100}%;background:#6ea8fe" title="${esc(p.a_label)} billigare: ${p.a_cheaper}"></span>
+          <span style="width:${(p.tie / tot) * 100}%;background:#555" title="Lika: ${p.tie}"></span>
+          <span style="width:${(p.b_cheaper / tot) * 100}%;background:#f0a868" title="${esc(p.b_label)} billigare: ${p.b_cheaper}"></span>
+        </div>
+        <div class="gap">${esc(p.a_label)} billigast ${p.a_cheaper_pct} % &middot; ${esc(p.b_label)} ${bPct} % &middot; snittskillnad ${p.avg_gap_pct} %</div>
+      </div>`;
+    })
+    .join("");
+}
+
+async function loadCategories() {
+  const d = await get("/api/categories");
+  const sel = $("#catFilter");
+  for (const c of d.categories) {
+    const o = document.createElement("option");
+    o.value = c.category;
+    o.textContent = `${c.label} (${c.groups})`;
+    sel.appendChild(o);
+  }
+  $("#catTable").innerHTML = `<table>
+    <thead><tr><th>Kategori</th><th class="num">Matchade varor</th><th>Billigast oftast</th><th>Fördelning</th><th class="num">Median-prisspann</th></tr></thead>
+    <tbody>${d.categories
+      .map(
+        (c) => `<tr>
+          <td class="lead">${esc(c.label)}</td>
+          <td class="num">${num(c.groups)}</td>
+          <td>${c.leader_label ? esc(c.leader_label) : "-"}</td>
+          <td><div class="chips">${c.wins
+            .map((w) => `<span class="chip"><span class="dot" style="background:${w.color}"></span>${esc(w.label)} ${w.pct} %</span>`)
+            .join("")}</div></td>
+          <td class="num">${c.median_gap_pct == null ? "-" : c.median_gap_pct + " %"}</td>
+        </tr>`
+      )
+      .join("")}</tbody></table>`;
+}
+
+let prodOffset = 0;
+const PAGE = 100;
+
+async function loadProducts(reset = true) {
+  if (reset) prodOffset = 0;
+  const cat = $("#catFilter").value;
+  const sort = $("#sortSel").value;
+  const d = await get(`/api/products?sort=${sort}&limit=${PAGE}&offset=${prodOffset}${cat ? "&category=" + cat : ""}`);
+  $("#prodCount").textContent = `${num(d.total)} matchade varor`;
+  const rowsHtml = d.rows
+    .map(
+      (r) => `<tr>
+        <td>
+          <div class="lead">${esc(r.name || "(namnlös)")}</div>
+          <div><span class="tag">${esc(r.category_label)}</span> ${r.manufacturer ? esc(r.manufacturer) : ""}</div>
+        </td>
+        <td><div class="chips">${r.prices
+          .map((p) => `<span class="chip ${p.cheapest ? "win" : ""}"><span class="dot" style="background:${p.color}"></span>${esc(p.label)} <b>${kr(p.price)}</b></span>`)
+          .join("")}</div></td>
+        <td class="num"><span class="pct">${r.spread_pct == null ? "-" : "+" + r.spread_pct + " %"}</span><br><span style="color:var(--muted)">${kr(r.spread)}</span></td>
+      </tr>`
+    )
+    .join("");
+  const head = `<table><thead><tr><th>Vara</th><th>Pris per kedja (grön = billigast)</th><th class="num">Skillnad</th></tr></thead><tbody>`;
+  if (reset) {
+    $("#prodTable").innerHTML = head + rowsHtml + "</tbody></table>";
+  } else {
+    $("#prodTable tbody").insertAdjacentHTML("beforeend", rowsHtml);
+  }
+  prodOffset += d.rows.length;
+  $("#moreBtn").hidden = prodOffset >= d.total;
+}
+
+$("#catFilter").addEventListener("change", () => loadProducts(true));
+$("#sortSel").addEventListener("change", () => loadProducts(true));
+$("#moreBtn").addEventListener("click", () => loadProducts(false));
+
+(async () => {
+  try {
+    await Promise.all([loadSummary(), loadH2H(), loadCategories()]);
+    await loadProducts(true);
+  } catch (e) {
+    console.error(e);
+  }
+})();

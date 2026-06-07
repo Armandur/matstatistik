@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Matstatistik</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap">
+      <h1>Matstatistik</h1>
+      <p class="tagline">Prisjämförelse mellan svenska matbutikskedjor &middot; tvärsnitt ur katalogdatan</p>
+      <p class="cache" id="cacheInfo"></p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="summary" class="panel">
+      <h2>Kedjor i datan</h2>
+      <p class="sub">Katalogvaror med giltig EAN, och hur många som matchar minst en annan kedja.</p>
+      <div class="cards" id="summaryCards"><div class="loading">Laddar&hellip;</div></div>
+    </section>
+
+    <section id="h2h" class="panel">
+      <h2>Vem är billigast?</h2>
+      <p class="sub">Andel av matchade varor (samma EAN i &ge;2 kedjor) där kedjan har lägst pris.
+        Samma vara &rarr; råpriset är direkt jämförbart.</p>
+      <div id="winRates" class="winrates"><div class="loading">Laddar&hellip;</div></div>
+      <h3>Tvekamper</h3>
+      <p class="sub">För varje par: hur ofta den ena är billigare och snittskillnaden, bland varor båda har.</p>
+      <div id="pairs" class="pairs"></div>
+    </section>
+
+    <section id="categories" class="panel">
+      <h2>Per kategori</h2>
+      <p class="sub">Vilken kedja vinner flest matchade varor i varje kategori, och hur stort prisspannet typiskt är.</p>
+      <div id="catTable"></div>
+    </section>
+
+    <section id="products" class="panel">
+      <h2>Matchade varor</h2>
+      <div class="controls">
+        <label>Kategori
+          <select id="catFilter"><option value="">Alla</option></select>
+        </label>
+        <label>Sortera
+          <select id="sortSel">
+            <option value="spread_pct">Störst prisskillnad (%)</option>
+            <option value="spread">Störst prisskillnad (kr)</option>
+            <option value="chains">Flest kedjor</option>
+            <option value="name">Namn</option>
+          </select>
+        </label>
+        <span class="count" id="prodCount"></span>
+      </div>
+      <div id="prodTable"><div class="loading">Laddar&hellip;</div></div>
+      <div class="more"><button id="moreBtn" hidden>Visa fler</button></div>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <p>Läser matbutikers Postgres read-only. Pris: ICA/Coop = representativ butik, Willys/Hemköp/City Gross = nationellt.
+      Lidl saknar katalogpris.</p>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
