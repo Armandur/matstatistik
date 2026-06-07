@@ -54,13 +54,16 @@ körs som **skrivande roll** (`MATSTAT_WRITE_DSN` i `.env`, t.ex. `fyndkartan`),
 app-rollen:
 
 ```bash
-uv sync --group ingest                    # engångs: geopandas-stacken (bara för ingestion)
-.venv/bin/python -m scripts.ingest_geo    # län/kommun/tätort + materialiserar store_geo (idempotent)
+uv sync --group ingest                    # engångs: geopandas + Excel-läsare (bara för ingestion)
+.venv/bin/python -m scripts.ingest_geo    # geometri: län/kommun/tätort/småort + store_geo
+.venv/bin/python -m scripts.ingest_kommun # kommun_klass (klassificeringar, kräver ingest_geo först)
 ```
 
-Laddar län (21) + kommun (290, okfse-GeoJSON) + tätort (SCB öppna geodata, reprojicerad till 4326)
-och beräknar `matstat.store_geo` (kommun/län/tätort + härledd urbanitetsklass per butik).
-Plan, status och fler SCB-datakällor: se `GEO-PLAN.md`.
+`ingest_geo` laddar län (21) + kommun (290, okfse) + tätort (2017) + småort (3097, SCB öppna geodata,
+reprojicerad till 4326) och beräknar `matstat.store_geo` (kommun/län/tätort/småort + härledd
+urbanitetsklass per butik). `ingest_kommun` bygger `matstat.kommun_klass` (290): folkmängd (PXWeb),
+täthet, Tillväxtverket kommuntyp, SKR-grupp, FA-region, storstadsområde - joinas på kommunkod.
+Båda är idempotenta. Plan, status och fler SCB-datakällor: se `GEO-PLAN.md`.
 
 ## Status
 

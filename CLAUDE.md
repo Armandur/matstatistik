@@ -38,13 +38,15 @@ app/
                      #   matched_products. _PLAUSIBLE_RATIO=10 utesluter junk-spann konsekvent.
   templates/index.html
   static/app.js style.css
-scripts/
-  ingest_geo.py        # Fas 2 (GEO-PLAN): laddar län/kommun (okfse-GeoJSON) + tätort (SCB-gpkg,
-                       #   reprojicerad 3006->4326 med geopandas) och materialiserar
-                       #   matstat.store_geo (point-in-polygon kommun+tätort, härledd
-                       #   urbanitetsklass). Kör som SKRIVANDE roll (MATSTAT_WRITE_DSN, fyndkartan)
-                       #   mot schemat matstat - aldrig public. Idempotent full refresh:
-                       #   `uv sync --group ingest` (engångs) sedan `.venv/bin/python -m scripts.ingest_geo`.
+scripts/                 # Geo-ingestion (Fas 2). Kör som SKRIVANDE roll (MATSTAT_WRITE_DSN,
+                       #   fyndkartan) mot schemat matstat - aldrig public. `uv sync --group ingest`
+                       #   (engångs, geopandas+openpyxl utanför app-runtime) först.
+  ingest_geo.py        #   Geometri: län/kommun (okfse-GeoJSON) + tätort/småort (SCB-gpkg,
+                       #   reprojicerad 3006->4326). Materialiserar matstat.store_geo (PIP
+                       #   kommun/tätort/småort, härledd urbanitetsklass). Idempotent full refresh.
+  ingest_kommun.py     #   Kommun-klassificeringar -> matstat.kommun_klass (290): folkmängd (PXWeb),
+                       #   täthet, Tillväxtverket kommuntyp, SKR-grupp, FA-region, storstadsområde.
+                       #   Kräver att ingest_geo körts först (läser matstat.kommun). Joinas på kommunkod.
 ```
 
 ## Designbeslut
@@ -70,7 +72,9 @@ scripts/
   och rör BARA schemat `matstat` (PostGIS), aldrig matbutikers `public`. store_geo är materialiserad
   (point-in-polygon vid ingestion, inte per request). geopandas ligger i en egen uv-grupp (`ingest`)
   utanför app-runtime/Docker - bara ingestion behöver den. `urbanitetsklass` är en härledd heuristik
-  (tätortens folkmängd), inte officiell SCB-klass. Se `GEO-PLAN.md` (inkl. SCB-datakatalog).
+  (tätortens folkmängd), inte officiell SCB-klass. Geometri-PIP (store_geo) och kommun-klassificering
+  (kommun_klass) är två separata idempotenta scripts; kommun_klass joinas mot store_geo på kommunkod
+  i appen (denormaliseras INTE in i store_geo). Se `GEO-PLAN.md` (inkl. SCB-datakatalog).
 
 ## Vanliga ändringar
 

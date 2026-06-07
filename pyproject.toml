@@ -18,6 +18,8 @@ dependencies = [
 ingest = [
     "geopandas>=1.0",
     "pyogrio>=0.9",
+    "openpyxl>=3.1",   # SCB/Tillväxtverket .xlsx-klassificeringar
+    "xlrd>=2.0",       # SCB storstadsområden levereras som gammal .xls
 ]
 
 [tool.uv]

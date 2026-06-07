@@ -1,25 +1,23 @@
-"""Fas 2 (GEO-PLAN): ingestion av administrativa gränser + tätorter + store_geo.
+"""Fas 2 (GEO-PLAN): ingestion av geometri-lager + store_geo.
 
 Laddar in i schemat `matstat` (PostGIS, SRID 4326):
 - län (21) + kommun (290) - okfse/sweden-geojson, redan i 4326.
-- tätort (~2017) - SCB:s öppna geodata via geoserver-WFS (GeoPackage, native SWEREF99 /
-  EPSG:3006, reprojiceras till 4326 med geopandas). Attribut: folkmängd, landareal m.m.
-- store_geo - per (chain, store_id) point-in-polygon mot kommun OCH tätort ur public.stores
-  -> kommun/län + tätort + härledd urbanitetsklass. Materialiserad.
+- tätort (~2017) + småort (~3097) - SCB:s öppna geodata via geoserver-WFS (GeoPackage, native
+  SWEREF99 / EPSG:3006, reprojiceras till 4326 med geopandas). Attribut: folkmängd, landareal.
+- store_geo - per (chain, store_id) point-in-polygon mot kommun/tätort/småort ur public.stores
+  -> kommun/län + tätort + småort + härledd urbanitetsklass. Materialiserad.
 
-KÖRS SOM SKRIVANDE ROLL (fyndkartan), inte matstat (read-only). DSN ur MATSTAT_WRITE_DSN
-i .env. Skriver bara till schemat `matstat`, aldrig public.
+Kommun-klassificeringar (Tillväxtverket kommuntyp, SKR, FA-region, storstadsområde, folkmängd)
+laddas av det SEPARATA scriptet scripts/ingest_kommun.py (matstat.kommun_klass) - ingen geometri,
+joinas mot store_geo på kommunkod i appen.
+
+KÖRS SOM SKRIVANDE ROLL (fyndkartan), inte matstat (read-only). DSN ur MATSTAT_WRITE_DSN i .env.
+Skriver bara till schemat `matstat`, aldrig public.
 
     uv sync --group ingest                       # engångs: geopandas-stacken
     .venv/bin/python -m scripts.ingest_geo
 
-Idempotent full refresh: släpper och bygger om ALLA matstat-tabeller varje körning. Tätort
-laddas och store_geo-tätortskolumnerna fylls i SAMMA flöde (ingen separat backfill som annars
-skrivs över vid nästa körning).
-
-Not: tätort serveras även som GeoJSON i 4326 av samma WFS (srsName=EPSG:4326), så geopandas är
-inte strikt nödvändigt - men gpkg+geopandas tar alla features i en fil (ingen WFS-paging) och
-återanvänds om vi senare laddar DeSO/RegSO/Småorter. Heavy dep = medvetet robusthetsval.
+Idempotent full refresh för geometri-tabellerna (lan/kommun/tatort/smaort/store_geo).
 """
 import json
 import os
@@ -38,15 +36,16 @@ WRITE_DSN = os.getenv("MATSTAT_WRITE_DSN")
 LAN_URL = "https://raw.githubusercontent.com/okfse/sweden-geojson/master/swedish_regions.geojson"
 KOMMUN_URL = "https://raw.githubusercontent.com/okfse/sweden-geojson/master/swedish_municipalities.geojson"
 
-# SCB öppna geodata (CC0). GeoPackage med alla tätorter i en fil. Senaste årgång = 2023.
-TATORT_GPKG_URL = (
+# SCB öppna geodata (CC0). GeoPackage med alla features i en fil. Senaste årgång = 2023.
+WFS_GPKG = (
     "https://geodata.scb.se/geoserver/stat/wfs?service=WFS&version=1.1.0"
-    "&request=GetFeature&typeNames=stat:Tatorter_2023&outputFormat=geopackage"
+    "&request=GetFeature&typeNames=stat:{layer}&outputFormat=geopackage"
 )
-TATORT_CACHE = BASE_DIR / "tmp" / "geo_cache" / "tatorter_2023.gpkg"
+CACHE_DIR = BASE_DIR / "tmp" / "geo_cache"
 
 DDL = """
 DROP TABLE IF EXISTS matstat.store_geo CASCADE;
+DROP TABLE IF EXISTS matstat.smaort CASCADE;
 DROP TABLE IF EXISTS matstat.tatort CASCADE;
 DROP TABLE IF EXISTS matstat.kommun CASCADE;
 DROP TABLE IF EXISTS matstat.lan CASCADE;
@@ -70,7 +69,16 @@ CREATE TABLE matstat.tatort (
     kommunkod  text NOT NULL,
     lanskod    text NOT NULL,
     folkmangd  integer NOT NULL,                    -- SCB 'bef'
-    area_ha    integer,                             -- SCB 'area_ha' (landareal, hektar)
+    area_ha    integer,
+    geom       geometry(MultiPolygon, 4326) NOT NULL
+);
+
+CREATE TABLE matstat.smaort (
+    smaortskod text PRIMARY KEY,                    -- '0114SB111' (småort = 50-199 inv., onamngiven)
+    kommunkod  text NOT NULL,
+    lanskod    text NOT NULL,
+    folkmangd  integer NOT NULL,
+    area_ha    integer,
     geom       geometry(MultiPolygon, 4326) NOT NULL
 );
 
@@ -83,38 +91,41 @@ CREATE TABLE matstat.store_geo (
     lan_namn       text,
     tatort_namn    text,        -- tätort butiken ligger i (NULL = utanför tätort)
     folkmangd      integer,     -- folkmängd i den tätorten
-    urbanitetsklass text,       -- härledd ur tätortens folkmängd (se POPULATE_STORE_GEO)
+    smaort_kod     text,        -- småort butiken ligger i (om utanför tätort)
+    urbanitetsklass text,       -- härledd, se POPULATE_STORE_GEO
     PRIMARY KEY (chain, store_id)
 );
 
 CREATE INDEX idx_kommun_geom ON matstat.kommun USING gist (geom);
 CREATE INDEX idx_tatort_geom ON matstat.tatort USING gist (geom);
+CREATE INDEX idx_smaort_geom ON matstat.smaort USING gist (geom);
 """
 
-# store_geo: point-in-polygon mot kommun OCH tätort. lng FÖRST i ST_MakePoint. LATERAL ... LIMIT 1
-# ger högst en träff per tabell (ingen radmultiplikation, ingen dubbelträff-krock på gränser).
-# urbanitetsklass är en HÄRLEDD bucketing ur tätortens folkmängd (inte en officiell SCB-klass):
-#   >=200000 Storstad (Sthlm/Gbg/Malmö) | 50000-199999 Större stad | 10000-49999 Stad |
-#   200-9999 Mindre tätort | utanför tätort -> Landsbygd.
+# store_geo: point-in-polygon mot kommun, tätort OCH småort. lng FÖRST i ST_MakePoint.
+# LATERAL ... ORDER BY ... LIMIT 1 ger högst en deterministisk träff per tabell.
+# urbanitetsklass = HÄRLEDD bucketing (inte officiell SCB-klass): tätortens folkmängd avgör
+# stadsklasserna, småort fångar gles bebyggelse, resten är ren landsbygd.
 POPULATE_STORE_GEO = """
 INSERT INTO matstat.store_geo
-    (chain, store_id, kommunkod, kommun_namn, lanskod, lan_namn, tatort_namn, folkmangd, urbanitetsklass)
+    (chain, store_id, kommunkod, kommun_namn, lanskod, lan_namn,
+     tatort_namn, folkmangd, smaort_kod, urbanitetsklass)
 SELECT
     s.chain, s.store_id,
     k.kommunkod, k.namn, l.lanskod, l.namn,
-    t.namn, t.folkmangd,
+    t.namn, t.folkmangd, sm.smaortskod,
     CASE
-        WHEN t.folkmangd IS NULL      THEN 'Landsbygd'
-        WHEN t.folkmangd >= 200000    THEN 'Storstad'
-        WHEN t.folkmangd >= 50000     THEN 'Större stad'
-        WHEN t.folkmangd >= 10000     THEN 'Stad'
-        ELSE                               'Mindre tätort'
+        WHEN t.folkmangd >= 200000      THEN 'Storstad'
+        WHEN t.folkmangd >= 50000       THEN 'Större stad'
+        WHEN t.folkmangd >= 10000       THEN 'Stad'
+        WHEN t.folkmangd IS NOT NULL    THEN 'Mindre tätort'
+        WHEN sm.smaortskod IS NOT NULL  THEN 'Småort'
+        ELSE                                 'Landsbygd'
     END
 FROM public.stores s
 LEFT JOIN LATERAL (
     SELECT kommunkod, namn, lanskod FROM matstat.kommun k
     WHERE ST_Contains(k.geom, ST_SetSRID(ST_MakePoint(s.lng, s.lat), 4326))
-    ORDER BY kommunkod LIMIT 1                       -- deterministiskt vid gräns-sliver-överlapp
+    ORDER BY kommunkod LIMIT 1
 ) k ON true
 LEFT JOIN matstat.lan l ON l.lanskod = k.lanskod
 LEFT JOIN LATERAL (
@@ -122,6 +133,11 @@ LEFT JOIN LATERAL (
     WHERE ST_Contains(t.geom, ST_SetSRID(ST_MakePoint(s.lng, s.lat), 4326))
     ORDER BY tatortskod LIMIT 1
 ) t ON true
+LEFT JOIN LATERAL (
+    SELECT smaortskod FROM matstat.smaort sm
+    WHERE ST_Contains(sm.geom, ST_SetSRID(ST_MakePoint(s.lng, s.lat), 4326))
+    ORDER BY smaortskod LIMIT 1
+) sm ON true
 WHERE s.lat IS NOT NULL AND s.lng IS NOT NULL;
 """
 
@@ -136,14 +152,20 @@ def _fetch_geojson(url):
         return json.load(r)
 
 
-def _download_tatort():
-    """Laddar ner tätort-gpkg till cache (tmp/, gitignorerad). Återanvänder om den finns."""
-    if TATORT_CACHE.exists():
-        return TATORT_CACHE
-    TATORT_CACHE.parent.mkdir(parents=True, exist_ok=True)
-    print(f"  hämtar tätort-GeoPackage från SCB ({TATORT_GPKG_URL.split('typeNames=')[1][:20]}...)")
-    urllib.request.urlretrieve(TATORT_GPKG_URL, TATORT_CACHE)
-    return TATORT_CACHE
+def _read_gpkg_4326(layer):
+    """Laddar (cachat) SCB-WFS-GeoPackage för ett lager och returnerar en GeoDataFrame i 4326."""
+    import geopandas as gpd  # lazy: bara SCB-lagren kräver geopandas-stacken
+
+    cache = CACHE_DIR / f"{layer}.gpkg"
+    if not cache.exists():
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        print(f"  hämtar {layer} (GeoPackage) från SCB...")
+        urllib.request.urlretrieve(WFS_GPKG.format(layer=layer), cache)
+    return gpd.read_file(cache).to_crs(4326)
+
+
+def _int(v):
+    return int(v) if v is not None else None
 
 
 def _insert_lan(cur, fc):
@@ -169,18 +191,25 @@ def _insert_kommun(cur, fc):
 
 
 def _insert_tatort(cur):
-    import geopandas as gpd  # lazy: bara tätort kräver geopandas-stacken
-
-    g = gpd.read_file(_download_tatort()).to_crs(4326)
+    g = _read_gpkg_4326("Tatorter_2023")
     for _, row in g.iterrows():
         cur.execute(
             "INSERT INTO matstat.tatort (tatortskod, namn, kommunkod, lanskod, folkmangd, area_ha, geom) "
             "VALUES (%s, %s, %s, %s, %s, %s, ST_Multi(ST_GeomFromText(%s, 4326)))",
-            (
-                row["tatortskod"], row["tatort"], row["kommun"], row["lan"],
-                int(row["bef"]), int(row["area_ha"]) if row["area_ha"] is not None else None,
-                row["geometry"].wkt,
-            ),
+            (row["tatortskod"], row["tatort"], row["kommun"], row["lan"],
+             int(row["bef"]), _int(row["area_ha"]), row["geometry"].wkt),
+        )
+    return len(g)
+
+
+def _insert_smaort(cur):
+    g = _read_gpkg_4326("Smaorter_2023")
+    for _, row in g.iterrows():
+        cur.execute(
+            "INSERT INTO matstat.smaort (smaortskod, kommunkod, lanskod, folkmangd, area_ha, geom) "
+            "VALUES (%s, %s, %s, %s, %s, ST_Multi(ST_GeomFromText(%s, 4326)))",
+            (row["smaort"], row["kommun"], row["lan"],
+             int(row["bef"]), _int(row["area_ha"]), row["geometry"].wkt),
         )
     return len(g)
 
@@ -195,7 +224,7 @@ def main():
 
     with psycopg.connect(WRITE_DSN, autocommit=False) as conn:
         with conn.cursor() as cur:
-            print("Bygger om matstat-tabeller...")
+            print("Bygger om matstat-geometritabeller...")
             cur.execute(DDL)
             n_lan = _insert_lan(cur, lan_fc)
             n_kommun = _insert_kommun(cur, kommun_fc)
@@ -203,7 +232,10 @@ def main():
             print("Laddar tätorter (reprojicerar 3006 -> 4326)...")
             n_tatort = _insert_tatort(cur)
             print(f"  infogade {n_tatort} tätorter")
-            print("Materialiserar store_geo (point-in-polygon kommun + tätort)...")
+            print("Laddar småorter...")
+            n_smaort = _insert_smaort(cur)
+            print(f"  infogade {n_smaort} småorter")
+            print("Materialiserar store_geo (PIP kommun + tätort + småort)...")
             cur.execute(POPULATE_STORE_GEO)
             n_store = cur.rowcount
             cur.execute(GRANTS)

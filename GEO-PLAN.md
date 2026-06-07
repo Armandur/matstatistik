@@ -8,12 +8,15 @@ byggt via **dump -> restore i en ny container** (säkrast, ingen musl->glibc-kol
 - **Fas 1 (PostGIS-migrering): KLAR 2026-06-07.** Disk utökad (194 GB, 137 GB ledigt). Migrerat
   `postgres:16-alpine` (musl, 16.14) -> `postgis/postgis:16-3.5` (glibc, 16.9) via dump/restore.
   Alla 34 app-tabeller + sekvenser verifierade identiska, PostGIS 3.5 aktivt, matstat read-only OK.
-- **Fas 2 (SCB-ingestion): KLAR (kärna) 2026-06-07.** `scripts/ingest_geo.py` laddar län (21) +
-  kommun (290) från okfse/sweden-geojson och tätort (2017, SCB öppna geodata) och materialiserar
-  `matstat.store_geo` via point-in-polygon mot kommun + tätort (2720 butiker, urbanitetsklass
-  härledd ur tätortens folkmängd). Allt i samma idempotenta full-refresh-flöde. Fler SCB-dataset
-  identifierade men ej ingestade (se "SCB-datakatalog" nedan).
-- **Fas 3 (analys + karta): ej påbörjad.**
+- **Fas 2 (SCB-ingestion): KLAR (bred) 2026-06-07.** Två idempotenta scripts:
+  - `scripts/ingest_geo.py` - geometri: län (21), kommun (290, okfse), tätort (2017) + småort
+    (3097, SCB öppna geodata) -> `matstat.store_geo` via PIP mot kommun/tätort/småort (2720 butiker,
+    härledd urbanitetsklass: Storstad/Större stad/Stad/Mindre tätort/Småort/Landsbygd).
+  - `scripts/ingest_kommun.py` - kommun-klassificeringar -> `matstat.kommun_klass` (290): folkmängd
+    (SCB PXWeb), areal/täthet, Tillväxtverket kommuntyp (3+6-klass), SKR kommungrupp (9+3),
+    SCB FA-region (FA25), SCB storstadsområde (Stor-Sthlm/Gbg/Malmö = 26/13/12). Joinas på kommunkod.
+- **Fas 3 (analys + karta): ej påbörjad.** Inkl. en namngiven **socioekonomisk enhet** (DeSO/RegSO-
+  geometri + SCB-statistik via PXWeb), se "SCB-datakatalog" nedan.
 
 ### Rollback-artefakter (behåll tills allt körts grönt ett tag)
 
@@ -63,30 +66,34 @@ som **skrivande roll** (fyndkartan, `MATSTAT_WRITE_DSN` i .env) - matstat-rollen
   separat `UPDATE` (den skrivs över av nästa full-refresh).
 - **urbanitetsklass** är en HÄRLEDD bucketing ur tätortens folkmängd, inte en officiell SCB-klass:
   Storstad (>=200k = Sthlm/Gbg/Malmö) / Större stad (50-200k) / Stad (10-50k) / Mindre tätort
-  (200-10k) / Landsbygd (utanför tätort). Fördelning butiker: 1003/593/529/452/143.
+  (200-10k) / Småort (utanför tätort men i småort) / Landsbygd (ingetdera). Fördelning butiker:
+  1003/593/529/452/54/89.
 - **Tätort spänner kommuner.** Storstadstätorterna täcker flera kommuner men har EN tilldelad
   `kommun` i SCB-datan. Därför: `store_geo.kommunkod` kommer alltid från kommun-PIP (okfse),
   `tatort` ger urban kontext. (Korsvalidering okfse-kommun vs SCB-tätortkommun: 92,8% - resten är
   just storstads-förorter, korrekt i båda.)
 
-### SCB-datakatalog (identifierat, ej ingestat - kandidater för mer geo-analys)
+### SCB-datakatalog
 
-Allt under CC0 via SCB:s geoserver-WFS (`https://geodata.scb.se/geoserver/stat/wfs`, GeoJSON i
-4326 med `srsName=EPSG:4326` eller GeoPackage) om inget annat anges:
+Allt under CC0 via SCB:s geoserver-WFS (`https://geodata.scb.se/geoserver/stat/wfs`, GeoJSON i 4326
+med `srsName=EPSG:4326` eller GeoPackage), SCB PXWeb-API, eller nedladdade Excel-filer (cachas i
+`tmp/geo_cache/`). Kommunkod normaliseras till 4-siffrig nollutfylld sträng från alla källor.
 
-- **Smaorter_2023** - småorter (50-199 inv.), samma attribut som tätort. Komplement för "Landsbygd"
-  (skilja gles landsbygd från små samhällen).
-- **DeSO_2025** (~6160) / **RegSO_2025** (~3400, namngivna) - finkorniga statistikområden. Bär rik
-  SCB-statistik (befolkning, inkomst m.m.) via Statistikdatabasen -> djup socioekonomisk join.
-- **Tillväxtverkets kommuntyp** (6 klasser, rutnäts-/DEGURBA-baserad: storstad, tät blandad, 3 ×
-  landsbygd) - officiell stad/landsbygd-indelning per kommun. Komplement till vår tätort-härledda
-  urbanitet (kommun-nivå vs butik-lokal nivå).
-- **SCB storstadsområden** - Stor-Stockholm (26 kommuner), Stor-Göteborg (13), Stor-Malmö (12).
-  Kommun-listor (SCB-PDF). Metroregion inkl. pendlingskommuner (vidare än tätort).
-- **FA-regioner (FA25)** + **SKR kommungruppsindelning** (9 grupper) - funktionella regioner /
-  pendlingsbaserade kommungrupper.
-- **PXWeb API 2** (`api.scb.se`, JSON-stat, lanserad okt 2025) - kommun-folkmängd/tidsserier ->
-  befolkningstäthet (med kommun-areal) som kontinuerlig urbanitet, samt socioekonomi per region.
+**Ingestat (Fas 2):**
+- **Smaorter_2023** (3097) - matstat.smaort. Förfinar Landsbygd -> Småort/ren landsbygd.
+- **Tillväxtverket kommuntyp 2026** (`KommuntyperStadLand_2026.xlsx`) - 3- och 6-klass stad/land.
+- **SCB storstadsområden** (`storstadsomr.xls`, 2005 års indelning, 3-block-layout).
+- **SCB FA-regioner** (`fa-regioner-2025-ar-indelning.xlsx`, FA25).
+- **SKR kommungruppsindelning 2023** (`kommungruppsindelning-2023.xlsx`, 9+3 grupper).
+- **SCB PXWeb** (`BE0101A/BefolkningNy`) - kommun-folkmängd senaste år (utelämnade dimensioner
+  aggregeras av API:t -> alla 290 i ett anrop). Täthet beräknas ur kommun-areal (geometri, 3006).
+
+**Fas 3-enhet "pris vs socioekonomi" (ej ingestat - värdet kräver statistik-join, görs i Fas 3):**
+- **DeSO_2025** (6160, koder) / **RegSO_2025** (3363, namngivna) - finkorniga statistikområden,
+  geometri via WFS (Polygon, native 3006). Inert utan attribut -> ingesta TILLSAMMANS med
+  SCB-statistik per DeSO/RegSO (inkomst, utbildning, ålder) via PXWeb/Statistikdatabasen. Då blir
+  "är butiker i låginkomstområden dyrare?" möjlig. store_geo-PIP ger deso_kod/regso_kod per butik.
+- **Djupare PXWeb-uttag** - socioekonomi per kommun/DeSO/RegSO (samma API som folkmängd ovan).
 
 ## Fas 3: Analys + karta
 
