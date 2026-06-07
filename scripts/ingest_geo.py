@@ -113,12 +113,14 @@ SELECT
 FROM public.stores s
 LEFT JOIN LATERAL (
     SELECT kommunkod, namn, lanskod FROM matstat.kommun k
-    WHERE ST_Contains(k.geom, ST_SetSRID(ST_MakePoint(s.lng, s.lat), 4326)) LIMIT 1
+    WHERE ST_Contains(k.geom, ST_SetSRID(ST_MakePoint(s.lng, s.lat), 4326))
+    ORDER BY kommunkod LIMIT 1                       -- deterministiskt vid gräns-sliver-överlapp
 ) k ON true
 LEFT JOIN matstat.lan l ON l.lanskod = k.lanskod
 LEFT JOIN LATERAL (
     SELECT namn, folkmangd FROM matstat.tatort t
-    WHERE ST_Contains(t.geom, ST_SetSRID(ST_MakePoint(s.lng, s.lat), 4326)) LIMIT 1
+    WHERE ST_Contains(t.geom, ST_SetSRID(ST_MakePoint(s.lng, s.lat), 4326))
+    ORDER BY tatortskod LIMIT 1
 ) t ON true
 WHERE s.lat IS NOT NULL AND s.lng IS NOT NULL;
 """
