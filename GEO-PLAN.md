@@ -98,6 +98,10 @@ med `srsName=EPSG:4326` eller GeoPackage), SCB PXWeb-API, eller nedladdade Excel
   antal personer), senaste år. DeSO-koder i SSD har suffix `_DeSO2025` (måste filtreras, annars dras
   2018-data på 2025-geometri). 0 % suppression vid DeSO. Joinas på deso_kod.
 
+SEMANTIK-FALLGROP: låg ekonomisk standard != fattigdom i student-DeSO (studenter = låginkomst, t.ex.
+en Uppsala-DeSO på 87 %). "Pris vs låginkomstområde" blandar då studenttäta och genuint utsatta
+områden. Fas 3: åldersfiltrera (Alder 20-64) eller flagga små DeSO med hög andel.
+
 **Återstår som kandidater (mekaniskt, samma DeSO/RegSO-familj - offereras vid behov):**
 - **Utbildningsnivå** per DeSO/RegSO (SCB UF0506/UtbSUNBefDesoRegso) - identisk join som deso_stat.
 - **Djupare PXWeb-uttag** - fler inkomst-/demografivariabler per kommun/DeSO/RegSO.

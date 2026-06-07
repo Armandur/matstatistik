@@ -9,6 +9,11 @@ Mått (SCB, senaste år, ålder=totalt):
 - andel_hog_ekon_std - % med hög ekonomisk standard (> 200 % av medianen).
 - antal_personer - befolkning i området (helårshushåll).
 
+SEMANTIK-FALLGROP (Fas 3): låg ekonomisk standard != fattigdom i student-DeSO - studenter räknas som
+låginkomst (t.ex. en Uppsala-DeSO på 87 %). "Är butiker i låginkomstområden dyrare?" blandar då ihop
+studenttäta och genuint utsatta områden. Överväg åldersfilter (Alder 20-64) eller flagga små
+DeSO med hög andel i analysen. Se STATS.md "semantik-fallgropar".
+
 DeSO-koderna i SSD har suffix `_DeSO2025` (tabellen bär även DeSO 2018 med BARA baskoden -> måste
 filtreras på suffixet, annars dras 2018-data tyst in på 2025-geometri). 0 % suppression vid DeSO
 (verifierat), så statistiken bor på DeSO-nivå (finast). store_geo bär även regso_kod om RegSO-nivå
