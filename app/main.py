@@ -95,6 +95,46 @@ def api_geo_map():
     return geo.map_points()
 
 
+@app.get("/api/geo/distance-discount")
+def api_geo_distance_discount():
+    return geo.distance_to_discount()
+
+
+@app.get("/api/geo/density")
+def api_geo_density():
+    return geo.store_density()
+
+
+@app.get("/api/geo/discounter-deprivation")
+def api_geo_discounter_deprivation():
+    return geo.discounter_by_deprivation()
+
+
+@app.get("/api/geo/price-format")
+def api_geo_price_format():
+    return geo.price_by_format()
+
+
+@app.get("/api/geo/price-kommuntyp")
+def api_geo_price_kommuntyp():
+    return geo.price_by_kommuntyp()
+
+
+@app.get("/api/geo/price-storstad")
+def api_geo_price_storstad():
+    return geo.price_by_storstad()
+
+
+@app.get("/api/geo/price-lan")
+def api_geo_price_lan():
+    return geo.price_by_lan()
+
+
+@app.get("/api/geo/region-geojson")
+def api_geo_region_geojson():
+    return geo.region_geojson()
+
+
 @app.get("/api/products")
 def api_products(
     category: str | None = None,

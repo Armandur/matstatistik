@@ -14,6 +14,8 @@ landsbygdsbutiker utan e-handel saknas -> Coops glesbygdssiffror är tunna OCH s
 ICA har i princip full täckning (1287/1288). TÄCKNINGS-vyn (chain_presence) använder ALLA butiker
 (public.stores), inte bara prissatta -> opåverkad av e-handelsurvalet.
 """
+import json
+
 from ..config import CHAINS
 from ..db import query
 
@@ -147,6 +149,171 @@ def map_points():
             for r in rows
         ],
     }
+
+
+# --- Tillgång / access (alla kedjor - ingen prisskevhet) ---
+
+_TATORT_KLASS = ("CASE WHEN folkmangd>=200000 THEN 'Storstad' WHEN folkmangd>=50000 THEN 'Större stad' "
+                 "WHEN folkmangd>=10000 THEN 'Stad' ELSE 'Mindre tätort' END")
+
+
+def distance_to_discount():
+    """Befolkningens avstånd till närmaste lågpriskedja (Lidl/Willys). Per tätort: KNN-avstånd från
+    tätortscentrum till närmaste discounter, befolkningsviktat per tätortsstorlek. Obs: bara
+    tätortsbefolkning (~88 %); de mest avlägsna (utanför tätort) saknas -> glesbygdens nackdel om
+    något underskattad."""
+    rows = query(
+        f"WITH tat AS (SELECT folkmangd, {_TATORT_KLASS} AS klass, ST_Centroid(geom)::geography AS pt "
+        "FROM matstat.tatort), "
+        "d AS (SELECT t.klass, t.folkmangd, "
+        "(SELECT ST_Distance(t.pt, sg.geog) FROM matstat.store_geo sg "
+        " WHERE sg.chain IN ('lidl','willys') ORDER BY t.pt <-> sg.geog LIMIT 1) AS dist_m FROM tat t) "
+        "SELECT klass, count(*) AS n, sum(folkmangd) AS pop, "
+        "round((sum(folkmangd) FILTER (WHERE dist_m<=5000))::numeric/sum(folkmangd)*100,1) AS pct_5km, "
+        "round((percentile_cont(0.5) WITHIN GROUP (ORDER BY dist_m))::numeric/1000,1) AS median_km "
+        "FROM d GROUP BY klass"
+    )
+    by = {r["klass"]: r for r in rows}
+    order = ["Storstad", "Större stad", "Stad", "Mindre tätort"]
+    return {"rows": [
+        {"klass": k, "n": by[k]["n"], "pop": int(by[k]["pop"]),
+         "pct_5km": float(by[k]["pct_5km"]), "median_km": float(by[k]["median_km"])}
+        for k in order if k in by
+    ]}
+
+
+_KTYP_ORDER = ["Storstadskommuner", "Täta blandade kommuner", "Glesa blandade kommuner",
+               "Tätortsnära landsbygdskommuner", "Glesa landsbygdskommuner",
+               "Mycket glesa landsbygdskommuner"]
+
+
+def store_density():
+    """Butiker per 10 000 invånare per kommuntyp (Tillväxtverket). Glesbygd har ofta många små
+    butiker per capita men få val - visar utbudsstruktur, inte prisnivå."""
+    rows = query(
+        "WITH pop AS (SELECT kommuntyp6, sum(folkmangd) AS p FROM matstat.kommun_klass "
+        "WHERE kommuntyp6 IS NOT NULL GROUP BY kommuntyp6), "
+        "st AS (SELECT kk.kommuntyp6, count(*) AS s FROM matstat.store_geo g "
+        "JOIN matstat.kommun_klass kk USING (kommunkod) GROUP BY kk.kommuntyp6) "
+        "SELECT pop.kommuntyp6 AS typ, st.s AS stores, pop.p AS pop, "
+        "round(st.s::numeric/pop.p*10000,2) AS per_10k FROM pop JOIN st ON st.kommuntyp6=pop.kommuntyp6"
+    )
+    by = {r["typ"]: r for r in rows}
+    return {"rows": [
+        {"typ": t, "stores": by[t]["stores"], "pop": int(by[t]["pop"]), "per_10k": float(by[t]["per_10k"])}
+        for t in _KTYP_ORDER if t in by
+    ]}
+
+
+def discounter_by_deprivation():
+    """Andel av butikerna som är lågpriskedjor (Lidl/Willys) per områdesdeprivation. Alla kedjor
+    (ingen prisskevhet) -> har utsatta områden mer eller mindre lågpris-utbud?"""
+    rows = query(
+        "SELECT width_bucket(ds.andel_lag_ekon_std,0,50,5) AS bucket, count(*) AS n, "
+        "count(*) FILTER (WHERE g.chain IN ('lidl','willys')) AS disc "
+        "FROM matstat.store_geo g JOIN matstat.deso_stat ds ON ds.desokod=g.deso_kod "
+        "WHERE g.deso_kod IS NOT NULL GROUP BY bucket ORDER BY bucket"
+    )
+    labels = {1: "0-10 %", 2: "10-20 %", 3: "20-30 %", 4: "30-40 %", 5: "40-50 %", 6: "50 %+"}
+    return {"rows": [
+        {"label": labels.get(r["bucket"], "?"), "n": r["n"], "disc": r["disc"],
+         "disc_pct": round(100 * r["disc"] / r["n"], 1) if r["n"] else 0}
+        for r in rows
+    ]}
+
+
+# --- Fler pris-snitt (ICA/Coop) ---
+
+def _price_grouped(group_col, join=""):
+    """{chain: {grp: {n, avg_index}}} - per-butik-prisindex grupperat på godtycklig dimension."""
+    rows = query(
+        f"SELECT {group_col} AS grp, spi.chain AS chain, count(*) AS n, "
+        "round(avg(spi.price_index),1) AS avg_index "
+        "FROM matstat.store_price_index spi JOIN matstat.store_geo g USING (chain, store_id) "
+        f"{join} WHERE spi.n_products >= :min GROUP BY grp, spi.chain",
+        {"min": _MIN_PRODUCTS},
+    )
+    by_chain = {c: {} for c in _PRICED}
+    for r in rows:
+        if r["chain"] in by_chain and r["grp"] is not None:
+            by_chain[r["chain"]][r["grp"]] = {"n": r["n"], "avg_index": float(r["avg_index"])}
+    return by_chain
+
+
+def _price_chains(by_chain, ordered_grps):
+    """Bygg per-kedja-svar (med caveat) ur _price_grouped, i given grupp-ordning."""
+    chains = []
+    for c in _PRICED:
+        rows = [{"grp": g, **by_chain[c][g]} for g in ordered_grps if g in by_chain[c]]
+        if rows:
+            chains.append({"chain": c, "label": CHAINS[c]["label"], "color": CHAINS[c]["color"],
+                           "rows": rows, "caveat": _CAVEAT.get(c)})
+    return chains
+
+
+_FMT_LABELS = {"maxi_ica": "Maxi ICA", "ica_kvantum": "ICA Kvantum", "ica_supermarket": "ICA Supermarket",
+               "ica_nara": "ICA Nära", "stora_coop": "Stora Coop", "coop_forum": "Coop Forum",
+               "coop": "Coop", "coop_mini": "Coop Mini", "coop_prisvart": "Coop Prisvärt"}
+_FMT_ORDER = ["maxi_ica", "ica_kvantum", "ica_supermarket", "ica_nara",
+              "stora_coop", "coop_forum", "coop", "coop_mini", "coop_prisvart"]
+
+
+def price_by_format():
+    """Prisindex per butiksformat - kvantifierar U-formen (ICA Nära dyrt, Maxi billigt)."""
+    by = _price_grouped("s.brand", "JOIN public.stores s USING (chain, store_id)")
+    chains = _price_chains(by, _FMT_ORDER)
+    for ch in chains:
+        for r in ch["rows"]:
+            r["grp"] = _FMT_LABELS.get(r["grp"], r["grp"])
+    return {"grp_header": "Butiksformat", "chains": chains}
+
+
+def price_by_kommuntyp():
+    """Prisindex per kommuntyp (Tillväxtverket stad/landsbygd-indelning)."""
+    by = _price_grouped("kk.kommuntyp6", "JOIN matstat.kommun_klass kk USING (kommunkod)")
+    return {"grp_header": "Kommuntyp (Tillväxtverket)", "chains": _price_chains(by, _KTYP_ORDER)}
+
+
+def price_by_storstad():
+    """Prisindex i storstadsområde (Stor-Sthlm/Gbg/Malmö) vs övriga landet."""
+    by = _price_grouped("COALESCE(kk.storstadsomrade,'Övriga landet')",
+                        "JOIN matstat.kommun_klass kk USING (kommunkod)")
+    order = ["Stor-Stockholm", "Stor-Göteborg", "Stor-Malmö", "Övriga landet"]
+    return {"grp_header": "Storstadsområde", "chains": _price_chains(by, order)}
+
+
+def price_by_lan():
+    """Prisindex per län, sorterat dyrast först per kedja."""
+    by = _price_grouped("g.lan_namn")
+    chains = []
+    for c in _PRICED:
+        rows = sorted(({"grp": g, **v} for g, v in by[c].items()),
+                      key=lambda x: x["avg_index"], reverse=True)
+        if rows:
+            chains.append({"chain": c, "label": CHAINS[c]["label"], "color": CHAINS[c]["color"],
+                           "rows": rows, "caveat": _CAVEAT.get(c)})
+    return {"grp_header": "Län", "chains": chains}
+
+
+# --- Karta: regions-choropleth ---
+
+def region_geojson():
+    """Län-polygoner (förenklade) + genomsnittligt ICA-prisindex per län, för choropleth-karta."""
+    rows = query(
+        "WITH idx AS (SELECT g.lanskod, round(avg(spi.price_index),1) AS ica_index "
+        "FROM matstat.store_price_index spi JOIN matstat.store_geo g USING (chain, store_id) "
+        "WHERE spi.chain='ica' AND spi.n_products>=:min GROUP BY g.lanskod) "
+        "SELECT l.lanskod, l.namn, idx.ica_index, ST_AsGeoJSON(ST_Simplify(l.geom,0.02)) AS geojson "
+        "FROM matstat.lan l LEFT JOIN idx ON idx.lanskod=l.lanskod",
+        {"min": _MIN_PRODUCTS},
+    )
+    return {"type": "FeatureCollection", "features": [
+        {"type": "Feature",
+         "properties": {"namn": r["namn"],
+                        "ica_index": float(r["ica_index"]) if r["ica_index"] is not None else None},
+         "geometry": json.loads(r["geojson"])}
+        for r in rows
+    ]}
 
 
 def _index_updated():

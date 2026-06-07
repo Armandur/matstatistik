@@ -116,6 +116,7 @@ CREATE TABLE matstat.store_geo (
     deso_kod       text,        -- DeSO 2025 (finkornigt statistikområde, för socioekonomi-join)
     regso_kod      text,        -- RegSO 2025
     regso_namn     text,
+    geog           geography(Point, 4326),  -- butikens läge (för snabb KNN-avståndsanalys)
     PRIMARY KEY (chain, store_id)
 );
 
@@ -124,6 +125,7 @@ CREATE INDEX idx_tatort_geom ON matstat.tatort USING gist (geom);
 CREATE INDEX idx_smaort_geom ON matstat.smaort USING gist (geom);
 CREATE INDEX idx_regso_geom ON matstat.regso USING gist (geom);
 CREATE INDEX idx_deso_geom ON matstat.deso USING gist (geom);
+CREATE INDEX idx_store_geo_geog ON matstat.store_geo USING gist (geog);
 """
 
 # store_geo: point-in-polygon mot kommun, tätort OCH småort. lng FÖRST i ST_MakePoint.
@@ -133,7 +135,7 @@ CREATE INDEX idx_deso_geom ON matstat.deso USING gist (geom);
 POPULATE_STORE_GEO = """
 INSERT INTO matstat.store_geo
     (chain, store_id, kommunkod, kommun_namn, lanskod, lan_namn,
-     tatort_namn, folkmangd, smaort_kod, urbanitetsklass, deso_kod, regso_kod, regso_namn)
+     tatort_namn, folkmangd, smaort_kod, urbanitetsklass, deso_kod, regso_kod, regso_namn, geog)
 SELECT
     s.chain, s.store_id,
     k.kommunkod, k.namn, l.lanskod, l.namn,
@@ -146,7 +148,8 @@ SELECT
         WHEN sm.smaortskod IS NOT NULL  THEN 'Småort'
         ELSE                                 'Landsbygd'
     END,
-    d.desokod, r.regsokod, r.namn
+    d.desokod, r.regsokod, r.namn,
+    ST_SetSRID(ST_MakePoint(s.lng, s.lat), 4326)::geography
 FROM public.stores s
 LEFT JOIN LATERAL (
     SELECT kommunkod, namn, lanskod FROM matstat.kommun k
