@@ -8,7 +8,11 @@ byggt via **dump -> restore i en ny container** (säkrast, ingen musl->glibc-kol
 - **Fas 1 (PostGIS-migrering): KLAR 2026-06-07.** Disk utökad (194 GB, 137 GB ledigt). Migrerat
   `postgres:16-alpine` (musl, 16.14) -> `postgis/postgis:16-3.5` (glibc, 16.9) via dump/restore.
   Alla 34 app-tabeller + sekvenser verifierade identiska, PostGIS 3.5 aktivt, matstat read-only OK.
-- **Fas 2 (SCB-ingestion): ej påbörjad.**
+- **Fas 2 (SCB-ingestion): delvis. lan/kommun/store_geo KLART 2026-06-07.** `scripts/ingest_geo.py`
+  laddar län (21) + kommun (290) från okfse/sweden-geojson (SRID 4326) och materialiserar
+  `matstat.store_geo` via point-in-polygon (2720 butiker, 2 utan kommun-träff = gränsfall vid
+  Ölandsbron/polygonkant). **Tätort återstår** (se nedan) - kräver gdal/shp2pgsql som saknas i
+  postgis-imagen. store_geo har tätort-kolumner (NULL) klara för backfill.
 - **Fas 3 (analys + karta): ej påbörjad.**
 
 ### Rollback-artefakter (behåll tills allt körts grönt ett tag)
@@ -40,12 +44,24 @@ ej återskapbara** (catalog_price_observations 20M, offer_observations 395k - se
 
 ## Fas 2: SCB-ingestion (icke-destruktiv)
 
-Tabeller i `matstat`-schemat (ej matbutikers `public`):
-- `matstat.lan`, `matstat.kommun` - administrativa gränser (GeoJSON -> PostGIS geometry).
-  Källa: SCB/Lantmäteriet, eller GitHub-GeoJSON (verifierat nåbart). SRID 4326.
-- `matstat.tatort` - tätortsavgränsning + folkmängd (SCB) -> urbanitetsklass.
-- `matstat.store_geo` - per (chain, store_id): point-in-polygon mot ovan (ST_Contains) ur
-  `public.stores` lat/lng -> kommun/län/tätort + urbanitetsklass + folkmängd. Materialiserad.
+Tabeller i `matstat`-schemat (ej matbutikers `public`). Skrivs av `scripts/ingest_geo.py` som kör
+som **skrivande roll** (fyndkartan, `MATSTAT_WRITE_DSN` i .env) - matstat-rollen är read-only.
+
+- `matstat.lan` (21), `matstat.kommun` (290) - **KLART.** Administrativa gränser från
+  okfse/sweden-geojson (Polygon/MultiPolygon -> `ST_Multi(ST_SetSRID(...,4326))`). Join län<->kommun
+  på zero-paddad länskod. GiST-index på kommun.geom.
+- `matstat.store_geo` - **KLART (kommun/län).** Per (chain, store_id) point-in-polygon
+  (`ST_Contains`, lng FÖRST i `ST_MakePoint`) ur `public.stores`. DISTINCT ON skyddar mot
+  dubbelträff på kommungräns. LEFT JOIN -> 2720 rader, 2 utan kommun (gränsfall). Tätort-kolumnerna
+  (`tatort_namn`, `folkmangd`, `urbanitetsklass`) finns men är NULL - backfillas nedan.
+- `matstat.tatort` - **ÅTERSTÅR.** Tätortsavgränsning + folkmängd (SCB) -> urbanitetsklass.
+  Blockare: SCB levererar shapefile/GPKG i SWEREF99 (EPSG:3006), och postgis-imagen saknar
+  `shp2pgsql`/`ogr2ogr`/`raster2pgsql`. Alternativ att besluta med Rasmus:
+  (a) installera `gdal-bin`/`postgis`-verktyg i containern (eller en engångs-sidecar-container),
+  ladda shapefil -> `ST_Transform(geom, 3006 -> 4326)`;
+  (b) `pip install geopandas`/`fiona` i venv och processa shapefilen utanför DB;
+  (c) hoppa polygon-tätort, härled urbanitet grovt ur kommun-folkmängd/täthet istället.
+  Backfill sker som `UPDATE matstat.store_geo` (PIP mot tatort), ingen schemaändring.
 
 ## Fas 3: Analys + karta
 

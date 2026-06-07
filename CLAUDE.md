@@ -38,6 +38,11 @@ app/
                      #   matched_products. _PLAUSIBLE_RATIO=10 utesluter junk-spann konsekvent.
   templates/index.html
   static/app.js style.css
+scripts/
+  ingest_geo.py        # Fas 2 (GEO-PLAN): laddar län/kommun (okfse-GeoJSON) + materialiserar
+                       #   matstat.store_geo (point-in-polygon). Kör som SKRIVANDE roll
+                       #   (MATSTAT_WRITE_DSN, fyndkartan) mot schemat matstat - aldrig public.
+                       #   Idempotent full refresh: `.venv/bin/python -m scripts.ingest_geo`.
 ```
 
 ## Designbeslut
@@ -58,6 +63,10 @@ app/
   samma vara -> `price` jämförs rakt. Junk-spann (max/min > 10x = grossist-/felpris) utesluts.
 - **Rank-baserade headline-tal är robusta** mot pris-outliers (vinst = vem är billigast); bara
   magnitud-vyer (spridning, median-gap) känner av extremvärden, därför plausibilitets-gallret.
+- **Geo-lager: två roller, en DB.** Appen läser allt (inkl. `matstat.*`) som read-only matstat-rollen.
+  Ingestion (`scripts/`) är en separat admin-väg som skriver med fyndkartan-DSN (`MATSTAT_WRITE_DSN`)
+  och rör BARA schemat `matstat` (PostGIS), aldrig matbutikers `public`. store_geo är materialiserad
+  (point-in-polygon vid ingestion, inte per request). Se `GEO-PLAN.md`.
 
 ## Vanliga ändringar
 
