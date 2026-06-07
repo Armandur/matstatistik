@@ -102,25 +102,31 @@ def chain_presence():
 
 
 def price_vs_socioek():
-    """Per-butik-prisindex (ICA/Coop) mot områdets ekonomiska standard (deso_stat).
+    """Per-butik-prisindex per kedja (ICA/Coop var för sig) mot områdets ekonomiska standard.
     Butiker bucketas på andel låg ekonomisk standard i sitt DeSO."""
     rows = query(
-        "SELECT width_bucket(ds.andel_lag_ekon_std, 0, 50, 5) AS bucket, "
-        "count(*) AS n, round(avg(spi.price_index), 1) AS avg_index, "
-        "round(avg(ds.andel_lag_ekon_std), 1) AS avg_lag "
+        "SELECT spi.chain, width_bucket(ds.andel_lag_ekon_std, 0, 50, 5) AS bucket, "
+        "count(*) AS n, round(avg(spi.price_index), 1) AS avg_index "
         "FROM matstat.store_geo g "
         "JOIN matstat.store_price_index spi USING (chain, store_id) "
         "JOIN matstat.deso_stat ds ON ds.desokod = g.deso_kod "
         "WHERE spi.n_products >= :min AND g.deso_kod IS NOT NULL "
-        "GROUP BY bucket ORDER BY bucket",
+        "GROUP BY spi.chain, bucket ORDER BY spi.chain, bucket",
         {"min": _MIN_PRODUCTS},
     )
     labels = {1: "0-10 %", 2: "10-20 %", 3: "20-30 %", 4: "30-40 %", 5: "40-50 %", 6: "50 %+"}
-    return {"buckets": [
-        {"label": labels.get(r["bucket"], "?"), "n": r["n"],
-         "avg_index": float(r["avg_index"]), "avg_lag": float(r["avg_lag"])}
-        for r in rows
-    ]}
+    by_chain = {c: [] for c in _PRICED}
+    for r in rows:
+        if r["chain"] in by_chain:
+            by_chain[r["chain"]].append(
+                {"label": labels.get(r["bucket"], "?"), "n": r["n"], "avg_index": float(r["avg_index"])}
+            )
+    chains = [
+        {"chain": c, "label": CHAINS[c]["label"], "color": CHAINS[c]["color"],
+         "buckets": by_chain[c], "caveat": _CAVEAT.get(c)}
+        for c in _PRICED if by_chain[c]
+    ]
+    return {"chains": chains}
 
 
 def map_points():

@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Matstatistik</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -24,6 +26,7 @@
       <button class="tab" data-target="assortment">Sortiment</button>
       <button class="tab" data-target="privatelabel">Egna märken</button>
       <button class="tab" data-target="origin">Ursprung</button>
+      <button class="tab" data-target="geo">Geografi</button>
       <button class="tab" data-target="products">Varulista</button>
     </div>
   </nav>
@@ -99,6 +102,41 @@
       <div id="originMatrix"></div>
     </section>
 
+    <section id="geo" class="panel">
+      <h2>Geografi &ndash; är det dyrare på landsbygden?</h2>
+      <p class="sub">Butikerna lägesbestäms (point-in-polygon) till kommun/län, tätort/småort och DeSO
+        via SCB:s öppna geodata. Två svar på frågan: tar <b>samma kedja</b> mer i glesbygd (per-butik-pris,
+        bara ICA/Coop), och saknar glesbygden <b>billiga alternativ</b> (kedje-/format-tillgång, alla kedjor)?</p>
+
+      <h3>Per-butik-prisindex per urbanitet <span class="muted">(ICA &amp; Coop)</span></h3>
+      <p class="sub">100 = kedjans egen rikssnittsbutik. Varje vara mäts mot sitt eget nationella snitt
+        (mix-kontrollerat), så detta är butikens <b>prisläge för sitt sortiment</b>, inte en varukorgskostnad.
+        Index är inom kedja &ndash; ICA 105 är inte jämförbart med Coop 105. Bara ICA/Coop sätter pris per
+        butik; Willys/Hemköp/City Gross/Lidl är nationella. <span id="geoIdxUpdated" class="muted"></span></p>
+      <div id="geoPriceUrban"><div class="loading">Laddar&hellip;</div></div>
+
+      <h3>Tillgång till kedjor &amp; format per urbanitet <span class="muted">(alla kedjor)</span></h3>
+      <p class="sub">Även med nationella priser avgör geografin vad du betalar: har glesbygden en billig
+        Willys/Lidl, eller bara ICA Nära? Andel butiker per kedja, och ICA:s format (Nära = dyrt litet
+        format, Maxi/Kvantum = billigare stort).</p>
+      <div id="geoPresence"></div>
+      <h4>ICA-format per urbanitet</h4>
+      <div id="geoIcaFormat"></div>
+
+      <h3>Tar ICA/Coop mer i fattigare områden? <span class="muted">(ICA &amp; Coop)</span></h3>
+      <p class="sub">Varje butik sorteras efter hur stor andel av invånarna i butikens närområde
+        (SCB:s DeSO) som har <b>låg ekonomisk standard</b> (under 60 % av medianinkomsten) &ndash; från
+        välbärgade områden överst till de mest utsatta nederst. För varje grupp visas butikernas
+        snittprisläge (100 = kedjans genomsnittsbutik). Obs: studenttäta områden räknas som låginkomst
+        (en känd fallgrop).</p>
+      <div id="geoSocioek"></div>
+
+      <h3>Karta</h3>
+      <p class="sub">Alla butiker färgade per kedja. Klicka för namn, format, urbanitet och prisindex
+        (ICA/Coop).</p>
+      <div id="geoMap"></div>
+    </section>
+
     <section id="products" class="panel">
       <h2>Matchade varor</h2>
       <div class="controls">
@@ -125,6 +163,8 @@
       Lidl saknar katalogpris.</p>
   </footer>
 
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="/static/app.js"></script>
 </body>
 </html>
