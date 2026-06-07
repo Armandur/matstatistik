@@ -122,6 +122,18 @@ def get_ean_index():
     return _cache["ean_index"]
 
 
+def canonical_category(bucket):
+    """En grupps kanoniska kategori: vanligaste icke-'ovrigt' bland kedjornas kategorier, annars 'ovrigt'.
+    `bucket` = {chain: row} ur EAN-indexet. Delas av all analys så en EAN får EN kategori överallt."""
+    counts = {}
+    for row in bucket.values():
+        c = row["category"]
+        counts[c] = counts.get(c, 0) + 1
+    non_ovrigt = {c: n for c, n in counts.items() if c != "ovrigt"}
+    pool = non_ovrigt or counts
+    return max(pool, key=pool.get)
+
+
 def cache_age_seconds():
     return None if _cache["products"] is None else round(time.time() - _cache["ts"])
 

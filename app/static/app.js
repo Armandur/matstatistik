@@ -89,6 +89,35 @@ async function loadCategories() {
       .join("")}</tbody></table>`;
 }
 
+async function loadAssortment() {
+  const d = await get("/api/assortment");
+  const max = Math.max(...d.chains.map((c) => c.eans), 1);
+  $("#breadth").innerHTML = d.chains
+    .map(
+      (c) => `<div class="wr">
+        <span class="lbl">${esc(c.label)}</span>
+        <span class="bar"><span class="fill" style="width:${(c.eans / max) * 100}%;background:${c.color}"></span></span>
+        <span class="val"><b>${num(c.eans)}</b> · ${c.exclusive_pct} % unika</span>
+      </div>`
+    )
+    .join("");
+  const order = d.chain_order;
+  const head =
+    `<table class="matrix"><thead><tr><th>Kategori</th><th class="num">Totalt</th>` +
+    order.map((ch) => `<th class="num"><span class="dot" style="background:${d.chain_meta[ch].color}"></span>${esc(d.chain_meta[ch].label)}</th>`).join("") +
+    `</tr></thead><tbody>`;
+  const body = d.categories
+    .map(
+      (c) => `<tr>
+        <td class="lead">${esc(c.label)}</td>
+        <td class="num">${num(c.total)}</td>
+        ${order.map((ch) => `<td class="num ${ch === c.leader ? "best" : ""}">${c.chains[ch] ? num(c.chains[ch]) : "-"}</td>`).join("")}
+      </tr>`
+    )
+    .join("");
+  $("#breadthMatrix").innerHTML = head + body + "</tbody></table>";
+}
+
 let prodOffset = 0;
 const PAGE = 100;
 
@@ -128,7 +157,7 @@ $("#moreBtn").addEventListener("click", () => loadProducts(false));
 
 (async () => {
   try {
-    await Promise.all([loadSummary(), loadH2H(), loadCategories()]);
+    await Promise.all([loadSummary(), loadH2H(), loadCategories(), loadAssortment()]);
     await loadProducts(true);
   } catch (e) {
     console.error(e);

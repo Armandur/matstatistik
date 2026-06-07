@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.requests import Request
 
-from .analysis import catalog, price_compare
+from .analysis import assortment, catalog, price_compare
 from .normalize import load_maps
 
 BASE = Path(__file__).resolve().parent
@@ -53,6 +53,11 @@ def api_head_to_head(min_chains: int = Query(2, ge=2, le=5)):
 @app.get("/api/categories")
 def api_categories(min_chains: int = Query(2, ge=2, le=5)):
     return price_compare.category_comparison(min_chains=min_chains)
+
+
+@app.get("/api/assortment")
+def api_assortment():
+    return assortment.assortment_breadth()
 
 
 @app.get("/api/products")

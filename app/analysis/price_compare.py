@@ -12,7 +12,7 @@ from statistics import median
 
 from ..config import CHAINS, PRICED_CHAINS
 from ..normalize import category_label
-from .catalog import cache_age_seconds, get_ean_index, get_products
+from .catalog import cache_age_seconds, canonical_category, get_ean_index, get_products
 
 _CHAIN_ORDER = list(PRICED_CHAINS)
 
@@ -20,17 +20,6 @@ _CHAIN_ORDER = list(PRICED_CHAINS)
 # källskräp (grossist-/flerpacks-listning under samma GTIN, fel-skrapat pris) snarare än en verklig
 # prisskillnad. Sådana grupper utesluts KONSEKVENT ur all statistik (vinster, kategorier, spridning).
 _PLAUSIBLE_RATIO = 10.0
-
-
-def _canonical_category(bucket):
-    """Gruppens kanoniska kategori: vanligaste icke-'ovrigt' bland kedjornas kategorier, annars 'ovrigt'."""
-    counts = {}
-    for row in bucket.values():
-        c = row["category"]
-        counts[c] = counts.get(c, 0) + 1
-    non_ovrigt = {c: n for c, n in counts.items() if c != "ovrigt"}
-    pool = non_ovrigt or counts
-    return max(pool, key=pool.get)
 
 
 def _matched_groups(min_chains=2):
@@ -131,7 +120,7 @@ def category_comparison(min_chains=2):
     """Per kanonisk kategori: antal matchade varor, vinster per kedja, median-prisgap."""
     cats = {}
     for ean, bucket, prices, cheapest in _matched_groups(min_chains):
-        cat = _canonical_category(bucket)
+        cat = canonical_category(bucket)
         c = cats.setdefault(cat, {"groups": 0, "wins": {ch: 0 for ch in _CHAIN_ORDER}, "gaps": []})
         c["groups"] += 1
         lowest = min(prices.values())
@@ -161,7 +150,7 @@ def matched_products(category=None, min_chains=2, sort="spread", limit=100, offs
     """Bläddra matchade varor: per-kedje-pris, billigast, prisspridning."""
     rows = []
     for ean, bucket, prices, cheapest in _matched_groups(min_chains):
-        cat = _canonical_category(bucket)
+        cat = canonical_category(bucket)
         if category and cat != category:
             continue
         lowest, highest = min(prices.values()), max(prices.values())
