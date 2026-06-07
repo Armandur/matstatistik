@@ -19,6 +19,12 @@
 - **Prisnivå-index** - hur mycket DYRARE än billigaste tillgängliga är varje kedja (median-index,
   100 = billigast i varan). Komplement till vinstandelen (magnitud vs frekvens). Per kedja + per kategori.
 - **Flik-navigering** - panelerna är flikar (sticky nav), all data laddas upp front -> direkt växling.
+- **Geo / SCB-lager (karta)** - butiker lägesbestäms (PostGIS point-in-polygon) till kommun/län,
+  tätort/småort, DeSO/RegSO via SCB:s öppna geodata. Geo-flik: per-butik-prisindex per urbanitet
+  (ICA/Coop, U-form - dyrast i storstad + landsbygd, billigast i mellanstad), kedje-/format-tillgång
+  per urbanitet (alla kedjor - glesbygden saknar discounters), prisläge vs områdets ekonomiska standard
+  (deso_stat), Leaflet-karta. Datalagret byggs av `scripts/ingest_*.py` (se GEO-PLAN.md), allt i
+  schemat `matstat` (PostGIS).
 
 ## Nästa (tvärsnitt, signal direkt - ingen historik krävs)
 
@@ -29,10 +35,12 @@
 
 ## Senare
 
-- **Geo / SCB-lager (karta)** - butik -> tätort/kommun/län/urbanitet via point-in-polygon (shapely +
-  GeoJSON, eller PostGIS *efter att ha frågat Rasmus*). Egen `store_geo`-tabell i EGEN db/schema,
-  joinad mot matbutikers `stores.lat/lng`. Leaflet-karta. "Är landsbygdsbutiker dyrare?", prisspridning
-  per region, kedjornas täckning.
+- **Djupare SCB-lager (geo)** - bygger på Fas 2-datalagret, samma DeSO/RegSO-familj och join:
+  - **Utbildningsnivå** per DeSO/RegSO (SCB UF0506/UtbSUNBefDesoRegso) - identisk join som deso_stat.
+  - **Djupare PXWeb-uttag** - fler inkomst-/demografivariabler per kommun/DeSO/RegSO (ålder, härkomst,
+    sysselsättning). Möjliggör t.ex. pris vs medelålder/barnfamiljer per område.
+  - **Åldersfiltrerad ekonomisk standard** (Alder 20-64) för att undvika student-DeSO-fallgropen.
+  - Mekaniskt, lågprioriterat (Rasmus 2026-06-07: "mest relevant med det vi har nu").
 - **Tidsserier (när historiken vuxit)** - prisutveckling/inflation per kategori/kedja ur
   `catalog_price_observations` (append-on-change -> window/LAG, fyll luckor). Shrinkflation (jämförpris
   upp men styckpris stilla). Matpris-index över en kurerad varukorg över tid. **Vänta** - 2026-06-07

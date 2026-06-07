@@ -36,6 +36,9 @@ app/
                      #   Axfood/CG = nationellt (catalog_products.price). Prisgolv 1 kr (källskräp).
     price_compare.py # tvärsnitts-analys: chain_summary, head_to_head, category_comparison,
                      #   matched_products. _PLAUSIBLE_RATIO=10 utesluter junk-spann konsekvent.
+    geo.py           # Fas 3 geo-analys: läser matstat-tabellerna DIREKT (små+indexerade, ej in-memory).
+                     #   price_by_urbanitet (ICA/Coop per-butik-index), chain_presence (kedje/format-
+                     #   tillgång alla kedjor), price_vs_socioek (deso_stat), map_points (Leaflet).
   templates/index.html
   static/app.js style.css
 scripts/                 # Geo-ingestion (Fas 2). Kör som SKRIVANDE roll (MATSTAT_WRITE_DSN,

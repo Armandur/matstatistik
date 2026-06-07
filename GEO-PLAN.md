@@ -18,7 +18,9 @@ byggt via **dump -> restore i en ny container** (säkrast, ingen musl->glibc-kol
   - DeSO 2025 (6160) + RegSO 2025 (3363) geometri laddas i ingest_geo (store_geo får deso_kod/
     regso_kod, 0 utan träff). `scripts/ingest_socioek.py` -> `matstat.deso_stat` (ekonomisk standard
     per DeSO, SCB HE0110I, 0 % suppression). Joinas på deso_kod -> "pris vs låginkomstområde".
-- **Fas 3 (analys + karta): ej påbörjad.** Data-lagret (Fas 2) är nu komplett för geo/socioekonomi.
+- **Fas 3 (analys + karta): byggt 2026-06-07, inväntar webbläsartest.** Geo-flik: per-butik-prisindex
+  per urbanitet (ICA/Coop), kedje-/format-tillgång (alla kedjor), pris vs ekonomisk standard,
+  Leaflet-karta. Server-verifierat; UI ej kört i webbläsare än. Se Fas 3 nedan.
 
 ### Rollback-artefakter (behåll tills allt körts grönt ett tag)
 
@@ -106,11 +108,30 @@ områden. Fas 3: åldersfiltrera (Alder 20-64) eller flagga små DeSO med hög a
 - **Utbildningsnivå** per DeSO/RegSO (SCB UF0506/UtbSUNBefDesoRegso) - identisk join som deso_stat.
 - **Djupare PXWeb-uttag** - fler inkomst-/demografivariabler per kommun/DeSO/RegSO.
 
-## Fas 3: Analys + karta
+## Fas 3: Analys + karta - BYGGT 2026-06-07 (inväntar webbläsartest)
 
-- Geo-queries: prisnivå per län/kommun/urbanitet (join store_geo mot per-butik-prisindex),
-  butikstäckning per region, "är landsbygdsbutiker dyrare?".
-- Leaflet-karta (CDN, som matbutikers kart-app): butiker färgade per kedja / per prisnivå.
+Geo-flik (`app/analysis/geo.py` + `/api/geo/*` + Leaflet i index.html). Läser matstat-tabellerna
+direkt (små+indexerade, ej in-memory). `scripts/ingest_price_index.py` materialiserar
+`matstat.store_price_index` (per-butik-prisindex ICA/Coop, median butikspris/kedjesnitt per vara,
+~85 s, joinas på (chain, store_id)).
+
+- **Per-butik-prisindex per urbanitet** (ICA/Coop). ICA: U-form (dyrast storstad ~103 + landsbygd
+  ~103, billigast mellanstad ~98 - format-driven, Nära dominerar glesbygd).
+- **Kedje-/format-tillgång per urbanitet** (ALLA kedjor) - geografins priseffekt för de nationella
+  kedjorna är tillgång, inte per-butik-pris: glesbygd = nästan inga discounters (Landsbygd: 4 av 89
+  är Lidl/Willys), ICA-format skiftar Maxi/Kvantum (stad) -> Nära (glesbygd).
+- **Prisläge vs ekonomisk standard** (deso_stat) - i princip platt (ICA/Coop tar inte mer i
+  låginkomstområden).
+- **Leaflet-karta** - alla 2720 butiker, färg per kedja, popup med format/urbanitet/prisindex.
+
+**TVÅ urvalsförbehåll i geo-prisdatan (UI flaggar dem):**
+- Per-butik-pris bara ICA/Coop. De nationella kedjorna har samma pris överallt (geografisk
+  priseffekt = tillgång, fångas i täcknings-vyn).
+- **Coop = bara e-handelsbutiker** (214/722). Små landsbygds-Coop utan e-handel saknas i
+  catalog_store_prices -> Coops glesbygdssiffror tunna OCH systematiskt skeva. ICA ~full täckning.
+  (Rasmus 2026-06-07.) Täcknings-vyn använder ALLA butiker (public.stores) -> opåverkad.
+
+Pris-index är materialiserat (= senaste script-körning, inte live katalog-TTL); `updated` visas i UI.
 
 ## Noterat
 
