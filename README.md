@@ -47,6 +47,18 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO matstat;
 
 Lösenordet ligger i `.env` (incheckas inte). Verifierat read-only: `CREATE TABLE`/`UPDATE` nekas.
 
+## Geo-lager (PostGIS)
+
+Geo-/kartlagret ligger i schemat `matstat` (PostGIS), separat från matbutikers `public`. Ingestion
+körs som **skrivande roll** (`MATSTAT_WRITE_DSN` i `.env`, t.ex. `fyndkartan`), inte den read-only
+app-rollen:
+
+```bash
+.venv/bin/python -m scripts.ingest_geo   # laddar län/kommun + materialiserar store_geo (idempotent)
+```
+
+Plan, status och tätort-TODO: se `GEO-PLAN.md`.
+
 ## Status
 
 Steg 1 (prisjämförelse) byggt. Planerat: private label vs branded, ursprung/svenskandel,

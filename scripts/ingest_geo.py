@@ -30,9 +30,10 @@ LAN_URL = "https://raw.githubusercontent.com/okfse/sweden-geojson/master/swedish
 KOMMUN_URL = "https://raw.githubusercontent.com/okfse/sweden-geojson/master/swedish_municipalities.geojson"
 
 DDL = """
-DROP TABLE IF EXISTS matstat.store_geo;
-DROP TABLE IF EXISTS matstat.kommun;
-DROP TABLE IF EXISTS matstat.lan;
+-- CASCADE: framtida Fas 3-vyer/matviews på store_geo ska inte blockera re-run.
+DROP TABLE IF EXISTS matstat.store_geo CASCADE;
+DROP TABLE IF EXISTS matstat.kommun CASCADE;
+DROP TABLE IF EXISTS matstat.lan CASCADE;
 
 CREATE TABLE matstat.lan (
     lanskod text PRIMARY KEY,                       -- '01'..'25'
