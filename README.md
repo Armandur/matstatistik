@@ -54,10 +54,13 @@ körs som **skrivande roll** (`MATSTAT_WRITE_DSN` i `.env`, t.ex. `fyndkartan`),
 app-rollen:
 
 ```bash
-.venv/bin/python -m scripts.ingest_geo   # laddar län/kommun + materialiserar store_geo (idempotent)
+uv sync --group ingest                    # engångs: geopandas-stacken (bara för ingestion)
+.venv/bin/python -m scripts.ingest_geo    # län/kommun/tätort + materialiserar store_geo (idempotent)
 ```
 
-Plan, status och tätort-TODO: se `GEO-PLAN.md`.
+Laddar län (21) + kommun (290, okfse-GeoJSON) + tätort (SCB öppna geodata, reprojicerad till 4326)
+och beräknar `matstat.store_geo` (kommun/län/tätort + härledd urbanitetsklass per butik).
+Plan, status och fler SCB-datakällor: se `GEO-PLAN.md`.
 
 ## Status
 

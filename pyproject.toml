@@ -12,5 +12,13 @@ dependencies = [
     "python-dotenv>=1.0",
 ]
 
+[dependency-groups]
+# Enbart för geo-ingestion (scripts/ingest_geo.py). Tung (GDAL) - hålls utanför app-runtime/Docker.
+# Installera: uv sync --group ingest
+ingest = [
+    "geopandas>=1.0",
+    "pyogrio>=0.9",
+]
+
 [tool.uv]
 package = false

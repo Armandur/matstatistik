@@ -39,10 +39,12 @@ app/
   templates/index.html
   static/app.js style.css
 scripts/
-  ingest_geo.py        # Fas 2 (GEO-PLAN): laddar län/kommun (okfse-GeoJSON) + materialiserar
-                       #   matstat.store_geo (point-in-polygon). Kör som SKRIVANDE roll
-                       #   (MATSTAT_WRITE_DSN, fyndkartan) mot schemat matstat - aldrig public.
-                       #   Idempotent full refresh: `.venv/bin/python -m scripts.ingest_geo`.
+  ingest_geo.py        # Fas 2 (GEO-PLAN): laddar län/kommun (okfse-GeoJSON) + tätort (SCB-gpkg,
+                       #   reprojicerad 3006->4326 med geopandas) och materialiserar
+                       #   matstat.store_geo (point-in-polygon kommun+tätort, härledd
+                       #   urbanitetsklass). Kör som SKRIVANDE roll (MATSTAT_WRITE_DSN, fyndkartan)
+                       #   mot schemat matstat - aldrig public. Idempotent full refresh:
+                       #   `uv sync --group ingest` (engångs) sedan `.venv/bin/python -m scripts.ingest_geo`.
 ```
 
 ## Designbeslut
@@ -66,7 +68,9 @@ scripts/
 - **Geo-lager: två roller, en DB.** Appen läser allt (inkl. `matstat.*`) som read-only matstat-rollen.
   Ingestion (`scripts/`) är en separat admin-väg som skriver med fyndkartan-DSN (`MATSTAT_WRITE_DSN`)
   och rör BARA schemat `matstat` (PostGIS), aldrig matbutikers `public`. store_geo är materialiserad
-  (point-in-polygon vid ingestion, inte per request). Se `GEO-PLAN.md`.
+  (point-in-polygon vid ingestion, inte per request). geopandas ligger i en egen uv-grupp (`ingest`)
+  utanför app-runtime/Docker - bara ingestion behöver den. `urbanitetsklass` är en härledd heuristik
+  (tätortens folkmängd), inte officiell SCB-klass. Se `GEO-PLAN.md` (inkl. SCB-datakatalog).
 
 ## Vanliga ändringar
 

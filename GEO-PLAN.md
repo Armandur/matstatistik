@@ -8,11 +8,11 @@ byggt via **dump -> restore i en ny container** (säkrast, ingen musl->glibc-kol
 - **Fas 1 (PostGIS-migrering): KLAR 2026-06-07.** Disk utökad (194 GB, 137 GB ledigt). Migrerat
   `postgres:16-alpine` (musl, 16.14) -> `postgis/postgis:16-3.5` (glibc, 16.9) via dump/restore.
   Alla 34 app-tabeller + sekvenser verifierade identiska, PostGIS 3.5 aktivt, matstat read-only OK.
-- **Fas 2 (SCB-ingestion): delvis. lan/kommun/store_geo KLART 2026-06-07.** `scripts/ingest_geo.py`
-  laddar län (21) + kommun (290) från okfse/sweden-geojson (SRID 4326) och materialiserar
-  `matstat.store_geo` via point-in-polygon (2720 butiker, 2 utan kommun-träff = gränsfall vid
-  Ölandsbron/polygonkant). **Tätort återstår** (se nedan) - kräver gdal/shp2pgsql som saknas i
-  postgis-imagen. store_geo har tätort-kolumner (NULL) klara för backfill.
+- **Fas 2 (SCB-ingestion): KLAR (kärna) 2026-06-07.** `scripts/ingest_geo.py` laddar län (21) +
+  kommun (290) från okfse/sweden-geojson och tätort (2017, SCB öppna geodata) och materialiserar
+  `matstat.store_geo` via point-in-polygon mot kommun + tätort (2720 butiker, urbanitetsklass
+  härledd ur tätortens folkmängd). Allt i samma idempotenta full-refresh-flöde. Fler SCB-dataset
+  identifierade men ej ingestade (se "SCB-datakatalog" nedan).
 - **Fas 3 (analys + karta): ej påbörjad.**
 
 ### Rollback-artefakter (behåll tills allt körts grönt ett tag)
@@ -54,14 +54,39 @@ som **skrivande roll** (fyndkartan, `MATSTAT_WRITE_DSN` i .env) - matstat-rollen
   (`ST_Contains`, lng FÖRST i `ST_MakePoint`) ur `public.stores`. DISTINCT ON skyddar mot
   dubbelträff på kommungräns. LEFT JOIN -> 2720 rader, 2 utan kommun (gränsfall). Tätort-kolumnerna
   (`tatort_namn`, `folkmangd`, `urbanitetsklass`) finns men är NULL - backfillas nedan.
-- `matstat.tatort` - **ÅTERSTÅR.** Tätortsavgränsning + folkmängd (SCB) -> urbanitetsklass.
-  Blockare: SCB levererar shapefile/GPKG i SWEREF99 (EPSG:3006), och postgis-imagen saknar
-  `shp2pgsql`/`ogr2ogr`/`raster2pgsql`. Alternativ att besluta med Rasmus:
-  (a) installera `gdal-bin`/`postgis`-verktyg i containern (eller en engångs-sidecar-container),
-  ladda shapefil -> `ST_Transform(geom, 3006 -> 4326)`;
-  (b) `pip install geopandas`/`fiona` i venv och processa shapefilen utanför DB;
-  (c) hoppa polygon-tätort, härled urbanitet grovt ur kommun-folkmängd/täthet istället.
-  Backfill sker som `UPDATE matstat.store_geo` (PIP mot tatort), ingen schemaändring.
+- `matstat.tatort` (2017) - **KLART.** SCB:s öppna geodata (CC0) via geoserver-WFS som GeoPackage,
+  native SWEREF99 (EPSG:3006), reprojiceras till 4326 med geopandas (`uv sync --group ingest`;
+  vald väg (b)). Attribut: `folkmangd` (SCB `bef`), `area_ha`, kommun/län-kod. GiST-index. Not:
+  samma WFS kan även ge GeoJSON i 4326 (`srsName=EPSG:4326`) -> geopandas inte strikt nödvändigt,
+  men gpkg = alla features i en fil (ingen WFS-paging) + återanvändbart för DeSO/RegSO.
+- `store_geo` tätort-kolumner fylls i **samma** ingest-körning (LATERAL-PIP mot tatort), INTE en
+  separat `UPDATE` (den skrivs över av nästa full-refresh).
+- **urbanitetsklass** är en HÄRLEDD bucketing ur tätortens folkmängd, inte en officiell SCB-klass:
+  Storstad (>=200k = Sthlm/Gbg/Malmö) / Större stad (50-200k) / Stad (10-50k) / Mindre tätort
+  (200-10k) / Landsbygd (utanför tätort). Fördelning butiker: 1003/593/529/452/143.
+- **Tätort spänner kommuner.** Storstadstätorterna täcker flera kommuner men har EN tilldelad
+  `kommun` i SCB-datan. Därför: `store_geo.kommunkod` kommer alltid från kommun-PIP (okfse),
+  `tatort` ger urban kontext. (Korsvalidering okfse-kommun vs SCB-tätortkommun: 92,8% - resten är
+  just storstads-förorter, korrekt i båda.)
+
+### SCB-datakatalog (identifierat, ej ingestat - kandidater för mer geo-analys)
+
+Allt under CC0 via SCB:s geoserver-WFS (`https://geodata.scb.se/geoserver/stat/wfs`, GeoJSON i
+4326 med `srsName=EPSG:4326` eller GeoPackage) om inget annat anges:
+
+- **Smaorter_2023** - småorter (50-199 inv.), samma attribut som tätort. Komplement för "Landsbygd"
+  (skilja gles landsbygd från små samhällen).
+- **DeSO_2025** (~6160) / **RegSO_2025** (~3400, namngivna) - finkorniga statistikområden. Bär rik
+  SCB-statistik (befolkning, inkomst m.m.) via Statistikdatabasen -> djup socioekonomisk join.
+- **Tillväxtverkets kommuntyp** (6 klasser, rutnäts-/DEGURBA-baserad: storstad, tät blandad, 3 ×
+  landsbygd) - officiell stad/landsbygd-indelning per kommun. Komplement till vår tätort-härledda
+  urbanitet (kommun-nivå vs butik-lokal nivå).
+- **SCB storstadsområden** - Stor-Stockholm (26 kommuner), Stor-Göteborg (13), Stor-Malmö (12).
+  Kommun-listor (SCB-PDF). Metroregion inkl. pendlingskommuner (vidare än tätort).
+- **FA-regioner (FA25)** + **SKR kommungruppsindelning** (9 grupper) - funktionella regioner /
+  pendlingsbaserade kommungrupper.
+- **PXWeb API 2** (`api.scb.se`, JSON-stat, lanserad okt 2025) - kommun-folkmängd/tidsserier ->
+  befolkningstäthet (med kommun-areal) som kontinuerlig urbanitet, samt socioekonomi per region.
 
 ## Fas 3: Analys + karta
 
