@@ -41,12 +41,15 @@ app/
 scripts/                 # Geo-ingestion (Fas 2). Kör som SKRIVANDE roll (MATSTAT_WRITE_DSN,
                        #   fyndkartan) mot schemat matstat - aldrig public. `uv sync --group ingest`
                        #   (engångs, geopandas+openpyxl utanför app-runtime) först.
-  ingest_geo.py        #   Geometri: län/kommun (okfse-GeoJSON) + tätort/småort (SCB-gpkg,
-                       #   reprojicerad 3006->4326). Materialiserar matstat.store_geo (PIP
-                       #   kommun/tätort/småort, härledd urbanitetsklass). Idempotent full refresh.
+  ingest_geo.py        #   Geometri: län/kommun (okfse-GeoJSON) + tätort/småort + RegSO/DeSO 2025
+                       #   (SCB-gpkg, reprojicerad 3006->4326). Materialiserar matstat.store_geo (PIP
+                       #   kommun/tätort/småort/DeSO/RegSO, härledd urbanitetsklass). Idempotent.
   ingest_kommun.py     #   Kommun-klassificeringar -> matstat.kommun_klass (290): folkmängd (PXWeb),
                        #   täthet, Tillväxtverket kommuntyp, SKR-grupp, FA-region, storstadsområde.
                        #   Kräver att ingest_geo körts först (läser matstat.kommun). Joinas på kommunkod.
+  ingest_socioek.py    #   Socioekonomi -> matstat.deso_stat: ekonomisk standard per DeSO (SCB
+                       #   HE0110I, % låg/hög, antal). Kräver ingest_geo (läser matstat.deso).
+                       #   Joinas på deso_kod -> "pris vs låginkomstområde".
 ```
 
 ## Designbeslut

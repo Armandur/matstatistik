@@ -15,8 +15,10 @@ byggt via **dump -> restore i en ny container** (säkrast, ingen musl->glibc-kol
   - `scripts/ingest_kommun.py` - kommun-klassificeringar -> `matstat.kommun_klass` (290): folkmängd
     (SCB PXWeb), areal/täthet, Tillväxtverket kommuntyp (3+6-klass), SKR kommungrupp (9+3),
     SCB FA-region (FA25), SCB storstadsområde (Stor-Sthlm/Gbg/Malmö = 26/13/12). Joinas på kommunkod.
-- **Fas 3 (analys + karta): ej påbörjad.** Inkl. en namngiven **socioekonomisk enhet** (DeSO/RegSO-
-  geometri + SCB-statistik via PXWeb), se "SCB-datakatalog" nedan.
+  - DeSO 2025 (6160) + RegSO 2025 (3363) geometri laddas i ingest_geo (store_geo får deso_kod/
+    regso_kod, 0 utan träff). `scripts/ingest_socioek.py` -> `matstat.deso_stat` (ekonomisk standard
+    per DeSO, SCB HE0110I, 0 % suppression). Joinas på deso_kod -> "pris vs låginkomstområde".
+- **Fas 3 (analys + karta): ej påbörjad.** Data-lagret (Fas 2) är nu komplett för geo/socioekonomi.
 
 ### Rollback-artefakter (behåll tills allt körts grönt ett tag)
 
@@ -88,12 +90,17 @@ med `srsName=EPSG:4326` eller GeoPackage), SCB PXWeb-API, eller nedladdade Excel
 - **SCB PXWeb** (`BE0101A/BefolkningNy`) - kommun-folkmängd senaste år (utelämnade dimensioner
   aggregeras av API:t -> alla 290 i ett anrop). Täthet beräknas ur kommun-areal (geometri, 3006).
 
-**Fas 3-enhet "pris vs socioekonomi" (ej ingestat - värdet kräver statistik-join, görs i Fas 3):**
-- **DeSO_2025** (6160, koder) / **RegSO_2025** (3363, namngivna) - finkorniga statistikområden,
-  geometri via WFS (Polygon, native 3006). Inert utan attribut -> ingesta TILLSAMMANS med
-  SCB-statistik per DeSO/RegSO (inkomst, utbildning, ålder) via PXWeb/Statistikdatabasen. Då blir
-  "är butiker i låginkomstområden dyrare?" möjlig. store_geo-PIP ger deso_kod/regso_kod per butik.
-- **Djupare PXWeb-uttag** - socioekonomi per kommun/DeSO/RegSO (samma API som folkmängd ovan).
+**Ingestat (Fas 2, socioekonomi-enheten):**
+- **DeSO_2025** (6160, koder) + **RegSO_2025** (3363, namngivna) - matstat.deso / matstat.regso,
+  geometri via WFS-gpkg (native 3006 -> 4326). store_geo-PIP ger deso_kod/regso_kod (0 utan träff -
+  SCB-tiling täcker hela landet, även de 2 butiker som okfse-kommun missar).
+- **SCB HE0110I/Tab4InkDesoRegso** -> matstat.deso_stat: ekonomisk standard per DeSO (% låg/hög,
+  antal personer), senaste år. DeSO-koder i SSD har suffix `_DeSO2025` (måste filtreras, annars dras
+  2018-data på 2025-geometri). 0 % suppression vid DeSO. Joinas på deso_kod.
+
+**Återstår som kandidater (mekaniskt, samma DeSO/RegSO-familj - offereras vid behov):**
+- **Utbildningsnivå** per DeSO/RegSO (SCB UF0506/UtbSUNBefDesoRegso) - identisk join som deso_stat.
+- **Djupare PXWeb-uttag** - fler inkomst-/demografivariabler per kommun/DeSO/RegSO.
 
 ## Fas 3: Analys + karta
 
