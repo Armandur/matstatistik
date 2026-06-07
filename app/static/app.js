@@ -377,36 +377,182 @@ function renderSocioek(d) {
     .join("");
 }
 
-let geoMap = null;
+// Generisk render av prisindex grupperat på en dimension (format/kommuntyp/storstad/län).
+function renderPriceGrouped(id, d) {
+  $(id).innerHTML = d.chains
+    .map((ch) => {
+      const caveat = ch.caveat ? `<p class="caveat">⚠ ${esc(ch.caveat)}</p>` : "";
+      const rows = ch.rows
+        .map(
+          (r) => `<tr>
+            <td class="lead">${esc(r.grp)}</td>
+            <td class="num"><b>${r.avg_index}</b> <span class="muted">(${vsSnitt(r.avg_index)})</span></td>
+            <td class="num">${num(r.n)}${r.n < 15 ? ' <span class="muted">få</span>' : ""}</td>
+          </tr>`
+        )
+        .join("");
+      return `<div class="geo-chain">
+        <h4><span class="dot" style="background:${ch.color}"></span>${esc(ch.label)}</h4>${caveat}
+        <table class="matrix"><thead><tr><th>${esc(d.grp_header)}</th>
+          <th class="num">Prisläge (100 = snitt)</th><th class="num">Butiker</th></tr></thead>
+        <tbody>${rows}</tbody></table></div>`;
+    })
+    .join("");
+}
+
+function renderDistance(d) {
+  $("#geoDistance").innerHTML =
+    `<table class="matrix"><thead><tr><th>Tätortsstorlek</th>` +
+    `<th class="num">Bor inom 5 km av Lidl/Willys</th>` +
+    `<th class="num">Typiskt avstånd (median)</th><th class="num">Befolkning</th></tr></thead><tbody>` +
+    d.rows
+      .map(
+        (r) => `<tr><td class="lead">${esc(r.klass)}</td>
+          <td class="num"><b>${r.pct_5km} %</b></td>
+          <td class="num">${String(r.median_km).replace(".", ",")} km</td>
+          <td class="num">${num(r.pop)}</td></tr>`
+      )
+      .join("") +
+    `</tbody></table>`;
+}
+
+function renderDensity(d) {
+  $("#geoDensity").innerHTML =
+    `<table class="matrix"><thead><tr><th>Kommuntyp</th>` +
+    `<th class="num">Butiker per 10 000 inv.</th><th class="num">Butiker</th></tr></thead><tbody>` +
+    d.rows
+      .map(
+        (r) => `<tr><td class="lead">${esc(r.typ)}</td>
+          <td class="num"><b>${String(r.per_10k).replace(".", ",")}</b></td>
+          <td class="num">${num(r.stores)}</td></tr>`
+      )
+      .join("") +
+    `</tbody></table>`;
+}
+
+function renderDiscDep(d) {
+  $("#geoDiscDep").innerHTML =
+    `<table class="matrix"><thead><tr><th>Andel med låg ekonomisk standard i området</th>` +
+    `<th class="num">Andel butiker som är Lidl/Willys</th><th class="num">Butiker</th></tr></thead><tbody>` +
+    d.rows
+      .map(
+        (r) => `<tr><td class="lead">${esc(r.label)} <span class="muted">låginkomst</span></td>
+          <td class="num"><b>${r.disc_pct} %</b> <span class="muted">(${r.disc})</span></td>
+          <td class="num">${num(r.n)}</td></tr>`
+      )
+      .join("") +
+    `</tbody></table>`;
+}
+
+// --- Karta ---
+let geoMap = null, geoMarkers = null, geoChoro = null, geoData = null;
+
+// Divergerande färg kring index 100: grön (billig) -> gul -> röd (dyr). null = grå.
+function priceColor(idx) {
+  if (idx == null) return "#888";
+  const t = Math.max(0, Math.min(1, (idx - 92) / 16)); // 92..108
+  return `rgb(${Math.round(60 + t * 195)},${Math.round(200 - t * 160)},80)`;
+}
+
+function drawMarkers(mode) {
+  if (!geoMarkers || !geoData) return;
+  geoMarkers.clearLayers();
+  for (const p of geoData.points) {
+    const meta = geoData.chain_meta[p.chain] || { color: "#888", label: p.chain };
+    const color = mode === "price" ? priceColor(p.price_index) : meta.color;
+    L.circleMarker([p.lat, p.lng], { radius: 4, color, weight: 1, fillColor: color, fillOpacity: 0.75 })
+      .bindPopup(
+        `<b>${esc(p.name || "")}</b><br>${esc(meta.label)} &middot; ${esc(p.format || "")}<br>` +
+        `${esc(p.urban || "")} &middot; ${esc(p.kommun || "")}` +
+        (p.price_index != null ? `<br>prisindex ${p.price_index}` : "")
+      )
+      .addTo(geoMarkers);
+  }
+}
+
 function renderMap(d) {
   if (typeof L === "undefined") { console.error("Leaflet laddades inte"); return; }  // ingen kaskad
   if (geoMap) return;
+  geoData = d;
   geoMap = L.map("geoMap", { scrollWheelZoom: false }).setView([62.5, 16.5], 5);
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 18, attribution: "&copy; OpenStreetMap",
   }).addTo(geoMap);
-  for (const p of d.points) {
-    const c = d.chain_meta[p.chain] || { color: "#888", label: p.chain };
-    L.circleMarker([p.lat, p.lng], {
-      radius: 4, color: c.color, weight: 1, fillColor: c.color, fillOpacity: 0.7,
-    })
-      .bindPopup(
-        `<b>${esc(p.name || "")}</b><br>${esc(c.label)} &middot; ${esc(p.format || "")}<br>` +
-        `${esc(p.urban || "")} &middot; ${esc(p.kommun || "")}` +
-        (p.price_index != null ? `<br>prisindex ${p.price_index}` : "")
-      )
-      .addTo(geoMap);
+  geoMap.createPane("choro");                 // egen pane UNDER markörerna -> de förblir klickbara
+  geoMap.getPane("choro").style.zIndex = 350;
+  geoMarkers = L.layerGroup().addTo(geoMap);
+  drawMarkers("chain");
+}
+
+// Kvantil-klasser (robust mot outliers, t.ex. små glesbygdskommuner med hög täthet/capita).
+const DENS_COLORS = ["#cfe3ff", "#9ec5fe", "#6ea8fe", "#3d7be0", "#16387a"]; // ljus -> mörkblå, 5 klasser
+const dfmt = (x) => (x == null ? "?" : String(Math.round(x * 10) / 10).replace(".", ","));
+
+function quantileBreaks(vals, n) {
+  const s = vals.filter((v) => v != null).sort((a, b) => a - b);
+  const b = [];
+  for (let i = 1; i < n; i++) b.push(s[Math.floor((i / n) * s.length)]);
+  return b; // n-1 brytpunkter -> n klasser
+}
+function classIdx(v, breaks) {
+  let i = 0;
+  while (i < breaks.length && v >= breaks[i]) i++;
+  return i;
+}
+
+async function setChoro(val) {
+  if (!geoMap) return;
+  if (geoChoro) { geoMap.removeLayer(geoChoro); geoChoro = null; }
+  $("#choroLegend").innerHTML = "";
+  if (!val) return;
+  const [level, metric] = val.split(":");
+  const gj = await get(`/api/geo/region-geojson?level=${level}&metric=${metric}`);
+  const vals = gj.features.map((f) => f.properties.val).filter((v) => v != null);
+
+  let colorFn, legend;
+  if (gj.kind === "density") {
+    const breaks = quantileBreaks(vals, 5);
+    const edges = [Math.min(...vals), ...breaks, Math.max(...vals)];
+    colorFn = (v) => (v == null ? "#888" : DENS_COLORS[classIdx(v, breaks)]);
+    legend = DENS_COLORS.map((c, i) =>
+      `<span class="lg"><span class="sw" style="background:${c}"></span>${dfmt(edges[i])}–${dfmt(edges[i + 1])}</span>`).join("");
+  } else {
+    colorFn = (v) => (v == null ? "#888" : priceColor(v));
+    legend =
+      `<span class="lg"><span class="sw" style="background:${priceColor(95)}"></span>billigare</span>` +
+      `<span class="lg"><span class="sw" style="background:${priceColor(100)}"></span>snitt (100)</span>` +
+      `<span class="lg"><span class="sw" style="background:${priceColor(106)}"></span>dyrare</span>`;
   }
+  $("#choroLegend").innerHTML = `<b>${esc(gj.label)}:</b> ${legend}` +
+    `<span class="lg"><span class="sw" style="background:#888"></span>saknas</span>`;
+
+  geoChoro = L.geoJSON(gj, {
+    pane: "choro",
+    style: (f) => ({ color: "#fff", weight: 1, fillColor: colorFn(f.properties.val),
+                     fillOpacity: f.properties.val == null ? 0.06 : 0.65 }),
+    onEachFeature: (f, l) =>
+      l.bindPopup(`<b>${esc(f.properties.namn)}</b><br>${esc(gj.label)}: ${dfmt(f.properties.val)}` +
+        (f.properties.n != null ? `<br><span style="color:#888">${f.properties.n} butiker</span>` : "")),
+  }).addTo(geoMap);
 }
 
 async function loadGeo() {
-  const [pu, pr, so, mp] = await Promise.all([
-    get("/api/geo/price-urbanitet"), get("/api/geo/presence"),
-    get("/api/geo/socioek"), get("/api/geo/map"),
+  const [pu, pr, so, mp, pf, pk, ps, pl, dist, den, dd] = await Promise.all([
+    get("/api/geo/price-urbanitet"), get("/api/geo/presence"), get("/api/geo/socioek"),
+    get("/api/geo/map"), get("/api/geo/price-format"), get("/api/geo/price-kommuntyp"),
+    get("/api/geo/price-storstad"), get("/api/geo/price-lan"), get("/api/geo/distance-discount"),
+    get("/api/geo/density"), get("/api/geo/discounter-deprivation"),
   ]);
   renderPriceUrban(pu);
-  renderPresence(pr);
+  renderPriceGrouped("#geoPriceFormat", pf);
+  renderPriceGrouped("#geoPriceKommuntyp", pk);
+  renderPriceGrouped("#geoPriceStorstad", ps);
+  renderPriceGrouped("#geoPriceLan", pl);
   renderSocioek(so);
+  renderPresence(pr);
+  renderDistance(dist);
+  renderDensity(den);
+  renderDiscDep(dd);
   renderMap(mp);
 }
 
@@ -421,6 +567,15 @@ function showTab(id) {
 }
 tabs.forEach((t) => t.addEventListener("click", () => showTab(t.dataset.target)));
 showTab("summary");
+
+// Kartkontroller (knapparna finns alltid i DOM:en)
+document.querySelectorAll(".mapbtn[data-color]").forEach((b) =>
+  b.addEventListener("click", () => {
+    document.querySelectorAll(".mapbtn[data-color]").forEach((x) => x.classList.toggle("active", x === b));
+    drawMarkers(b.dataset.color);
+  })
+);
+$("#choroSel").addEventListener("change", (e) => setChoro(e.target.value));
 
 (async () => {
   try {

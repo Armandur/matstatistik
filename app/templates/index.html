@@ -115,13 +115,24 @@
         butik; Willys/Hemköp/City Gross/Lidl är nationella. <span id="geoIdxUpdated" class="muted"></span></p>
       <div id="geoPriceUrban"><div class="loading">Laddar&hellip;</div></div>
 
-      <h3>Tillgång till kedjor &amp; format per urbanitet <span class="muted">(alla kedjor)</span></h3>
-      <p class="sub">Även med nationella priser avgör geografin vad du betalar: har glesbygden en billig
-        Willys/Lidl, eller bara ICA Nära? Andel butiker per kedja, och ICA:s format (Nära = dyrt litet
-        format, Maxi/Kvantum = billigare stort).</p>
-      <div id="geoPresence"></div>
-      <h4>ICA-format per urbanitet</h4>
-      <div id="geoIcaFormat"></div>
+      <h3>Prisindex per butiksformat <span class="muted">(ICA &amp; Coop)</span></h3>
+      <p class="sub">Förklarar U-formen ovan: ICA Nära (litet glesbygdsformat) mot Maxi/Kvantum (stora
+        stadsformat). Samma prisindex (100 = kedjans snittbutik).</p>
+      <div id="geoPriceFormat"></div>
+
+      <h3>Prisindex per kommuntyp <span class="muted">(ICA &amp; Coop)</span></h3>
+      <p class="sub">Tillväxtverkets officiella stad/landsbygd-indelning (kommun-nivå), komplement till
+        den butik-lokala urbaniteten ovan.</p>
+      <div id="geoPriceKommuntyp"></div>
+
+      <h3>Prisindex per storstadsområde <span class="muted">(ICA &amp; Coop)</span></h3>
+      <p class="sub">Metroregionerna (Stor-Stockholm/Göteborg/Malmö, inkl. pendlingskommuner) vs övriga
+        landet.</p>
+      <div id="geoPriceStorstad"></div>
+
+      <h3>Prisindex per län <span class="muted">(ICA &amp; Coop)</span></h3>
+      <p class="sub">Dyrast län överst per kedja.</p>
+      <div id="geoPriceLan"></div>
 
       <h3>Tar ICA/Coop mer i fattigare områden? <span class="muted">(ICA &amp; Coop)</span></h3>
       <p class="sub">Varje butik sorteras efter hur stor andel av invånarna i butikens närområde
@@ -131,9 +142,51 @@
         (en känd fallgrop).</p>
       <div id="geoSocioek"></div>
 
-      <h3>Karta</h3>
-      <p class="sub">Alla butiker färgade per kedja. Klicka för namn, format, urbanitet och prisindex
-        (ICA/Coop).</p>
+      <h2 class="geo-group">Tillgång till billiga alternativ <span class="muted">(alla kedjor)</span></h2>
+      <p class="sub">De nationella kedjorna (Willys/Hemköp/City Gross/Lidl) har samma pris överallt &ndash;
+        här är geografins priseffekt i stället <b>tillgången</b>: vilka kedjor/format som finns där man bor.
+        Använder alla butiker, så opåverkat av Coops e-handelsurval.</p>
+
+      <h3>Kedje- &amp; format-mix per urbanitet</h3>
+      <p class="sub">Andel butiker per kedja, och ICA:s format (Nära = dyrt litet format, Maxi/Kvantum =
+        billigare stort).</p>
+      <div id="geoPresence"></div>
+      <h4>ICA-format per urbanitet</h4>
+      <div id="geoIcaFormat"></div>
+
+      <h3>Avstånd till närmaste lågpriskedja (Lidl/Willys)</h3>
+      <p class="sub">Befolkningsviktat per tätortsstorlek: hur stor andel bor inom 5 km av en discounter,
+        och typiskt avstånd (median). Obs: bara tätortsbefolkning (~88 %); de mest avlägsna saknas, så
+        glesbygdens nackdel är om något underskattad.</p>
+      <div id="geoDistance"></div>
+
+      <h3>Butikstäthet per kommuntyp</h3>
+      <p class="sub">Matvarubutiker per 10 000 invånare. Glesbygd har ofta många små butiker per capita
+        &ndash; täthet säger inte allt om utbud/val, men visar strukturen.</p>
+      <div id="geoDensity"></div>
+
+      <h3>Lågpris-andel per områdesdeprivation</h3>
+      <p class="sub">Hur stor andel av butikerna i ett område som är lågpriskedjor (Lidl/Willys), efter
+        områdets andel med låg ekonomisk standard. Har utsatta områden mer eller mindre lågpris-utbud?</p>
+      <div id="geoDiscDep"></div>
+
+      <h2 class="geo-group">Karta</h2>
+      <div class="map-controls">
+        <span>Färga butiker efter:</span>
+        <button class="mapbtn active" data-color="chain">Kedja</button>
+        <button class="mapbtn" data-color="price">Prisläge (ICA/Coop)</button>
+        <span class="sep">|</span>
+        <label>Områdeslager:
+          <select id="choroSel">
+            <option value="">Av</option>
+            <option value="lan:price">Län &ndash; ICA-prisindex</option>
+            <option value="kommun:price">Kommun &ndash; ICA-prisindex</option>
+            <option value="kommun:density">Kommun &ndash; butikstäthet</option>
+          </select>
+        </label>
+      </div>
+      <p class="sub">Klicka en butik för namn, format, urbanitet och prisindex.</p>
+      <div id="choroLegend" class="choro-legend"></div>
       <div id="geoMap"></div>
     </section>
 

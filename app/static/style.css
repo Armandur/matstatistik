@@ -102,5 +102,15 @@ footer { color: var(--muted); font-size: 12px; padding: 10px 20px 40px; max-widt
 /* Index-bar: referenslinje vid index 100 (= 40% av skalan 90-115) */
 .idxbar { position: relative; }
 .idxbar .ref { position: absolute; left: 40%; top: 0; bottom: 0; width: 2px; background: rgba(230,233,239,.45); z-index: 1; }
+.panel h2.geo-group { margin: 30px 0 2px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 17px; }
+.map-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0 10px; font-size: 13px; color: var(--muted); }
+.map-controls .sep { color: var(--line); }
+.mapbtn { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.mapbtn:hover { filter: brightness(1.15); }
+.mapbtn.active { background: var(--accent); color: #0b1220; border-color: var(--accent); }
+.choro-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); margin: 0 0 8px; }
+.choro-legend:empty { display: none; }
+.choro-legend .lg { display: inline-flex; align-items: center; gap: 4px; }
+.choro-legend .sw { width: 14px; height: 14px; border-radius: 3px; display: inline-block; border: 1px solid var(--line); }
 #geoMap { height: 540px; border-radius: 10px; border: 1px solid var(--line); margin-top: 4px; }
 .leaflet-popup-content { font-size: 13px; line-height: 1.45; }
