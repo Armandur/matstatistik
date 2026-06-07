@@ -89,6 +89,36 @@ async function loadCategories() {
       .join("")}</tbody></table>`;
 }
 
+async function loadPriceLevel() {
+  const d = await get("/api/price-level");
+  const maxPrem = Math.max(...d.chains.map((c) => c.premium_pct || 0), 1);
+  $("#levelChains").innerHTML = d.chains
+    .map(
+      (c) => `<div class="wr">
+        <span class="lbl">${esc(c.label)}</span>
+        <span class="bar"><span class="fill" style="width:${((c.premium_pct || 0) / maxPrem) * 100}%;background:${c.color}"></span></span>
+        <span class="val">index <b>${c.median_index}</b> · ${c.premium_pct > 0 ? "+" + c.premium_pct + " % dyrare" : "billigast"}</span>
+      </div>`
+    )
+    .join("");
+  const order = d.chain_order;
+  const head =
+    `<table class="matrix"><thead><tr><th>Kategori</th>` +
+    order.map((ch) => `<th class="num"><span class="dot" style="background:${d.chain_meta[ch].color}"></span>${esc(d.chain_meta[ch].label)}</th>`).join("") +
+    `</tr></thead><tbody>`;
+  const body = d.categories
+    .map(
+      (c) => `<tr><td class="lead">${esc(c.label)}</td>${order
+        .map((ch) => {
+          const v = c.levels[ch];
+          return `<td class="num ${ch === c.best ? "best" : ""}">${v == null ? "-" : v}</td>`;
+        })
+        .join("")}</tr>`
+    )
+    .join("");
+  $("#levelMatrix").innerHTML = head + body + "</tbody></table>";
+}
+
 async function loadAssortment() {
   const d = await get("/api/assortment");
   const max = Math.max(...d.chains.map((c) => c.eans), 1);
@@ -236,9 +266,20 @@ $("#catFilter").addEventListener("change", () => loadProducts(true));
 $("#sortSel").addEventListener("change", () => loadProducts(true));
 $("#moreBtn").addEventListener("click", () => loadProducts(false));
 
+// Flik-navigering: visa en panel i taget (all data laddas upp front -> direkt växling).
+const tabs = document.querySelectorAll(".tab");
+const panels = document.querySelectorAll("main .panel");
+function showTab(id) {
+  panels.forEach((p) => p.classList.toggle("hidden", p.id !== id));
+  tabs.forEach((t) => t.classList.toggle("active", t.dataset.target === id));
+  window.scrollTo({ top: 0 });
+}
+tabs.forEach((t) => t.addEventListener("click", () => showTab(t.dataset.target)));
+showTab("summary");
+
 (async () => {
   try {
-    await Promise.all([loadSummary(), loadH2H(), loadCategories(), loadAssortment(), loadPrivateLabel(), loadOrigin()]);
+    await Promise.all([loadSummary(), loadH2H(), loadCategories(), loadPriceLevel(), loadAssortment(), loadPrivateLabel(), loadOrigin()]);
     await loadProducts(true);
   } catch (e) {
     console.error(e);

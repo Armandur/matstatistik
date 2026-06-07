@@ -21,7 +21,14 @@ body {
 .tagline { margin: 4px 0 0; color: var(--muted); }
 .cache { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
 
+.tabs { position: sticky; top: 0; z-index: 20; background: rgba(15,17,21,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+.tabs .wrap { display: flex; gap: 2px; overflow-x: auto; padding: 0 20px; }
+.tab { background: transparent; color: var(--muted); border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 13px 15px; font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.tab:hover { color: var(--text); background: transparent; filter: none; }
+.tab.active { color: var(--text); border-bottom-color: var(--accent); }
+
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; margin: 22px 0; }
+.panel.hidden { display: none; }
 .panel h2 { margin: 0 0 2px; font-size: 19px; }
 .panel h3 { margin: 22px 0 2px; font-size: 15px; color: var(--text); }
 .sub { margin: 0 0 14px; color: var(--muted); font-size: 13px; }

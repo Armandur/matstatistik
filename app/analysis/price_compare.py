@@ -146,6 +146,51 @@ def category_comparison(min_chains=2):
     return {"categories": out, "cache_age_seconds": cache_age_seconds()}
 
 
+def price_level(min_chains=2):
+    """Prisnivå-index: hur mycket DYRARE är varje kedja än billigaste tillgängliga, i snitt?
+
+    För varje matchad vara sätts billigaste kedjan = 100; varje kedja får index = pris/billigast*100.
+    Per kedja redovisas median-index (robust) över de varor kedjan har -> 'typiskt X % över billigast'.
+    Komplement till vinstandelen (frekvens vs magnitud). Caveat: varje kedja mäts mot sin egen
+    varumängd (olika korgar), så index jämförs bäst som nivå, inte exakt mot varandra."""
+    idx = {ch: [] for ch in _CHAIN_ORDER}
+    cat_idx = {}
+    for ean, bucket, prices, cheapest in _matched_groups(min_chains):
+        lo = min(prices.values())
+        if lo <= 0:
+            continue
+        cat = canonical_category(bucket)
+        cc = cat_idx.setdefault(cat, {ch: [] for ch in _CHAIN_ORDER})
+        for ch, p in prices.items():
+            v = 100 * p / lo
+            idx[ch].append(v)
+            cc[ch].append(v)
+    chains = []
+    for ch in _CHAIN_ORDER:
+        vals = idx[ch]
+        chains.append({
+            "chain": ch, "label": CHAINS[ch]["label"], "color": CHAINS[ch]["color"],
+            "products": len(vals),
+            "median_index": round(median(vals), 1) if vals else None,
+            "premium_pct": round(median(vals) - 100, 1) if vals else None,
+        })
+    chains.sort(key=lambda c: c["median_index"] if c["median_index"] is not None else 9e9)
+    cats = []
+    for cat, cc in cat_idx.items():
+        n = sum(len(v) for v in cc.values())
+        levels = {ch: (round(median(cc[ch]), 1) if len(cc[ch]) >= 20 else None) for ch in _CHAIN_ORDER}
+        present = [v for v in levels.values() if v is not None]
+        cats.append({
+            "category": cat, "label": category_label(cat), "n": n,
+            "levels": levels, "best": (min((ch for ch in _CHAIN_ORDER if levels[ch] is not None),
+                                           key=lambda ch: levels[ch]) if present else None),
+        })
+    cats.sort(key=lambda c: c["n"], reverse=True)
+    return {"chains": chains, "chain_order": _CHAIN_ORDER,
+            "chain_meta": {ch: {"label": CHAINS[ch]["label"], "color": CHAINS[ch]["color"]} for ch in _CHAIN_ORDER},
+            "categories": cats, "cache_age_seconds": cache_age_seconds()}
+
+
 def matched_products(category=None, min_chains=2, sort="spread", limit=100, offset=0):
     """Bläddra matchade varor: per-kedje-pris, billigast, prisspridning."""
     rows = []

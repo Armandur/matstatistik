@@ -55,6 +55,11 @@ def api_categories(min_chains: int = Query(2, ge=2, le=5)):
     return price_compare.category_comparison(min_chains=min_chains)
 
 
+@app.get("/api/price-level")
+def api_price_level():
+    return price_compare.price_level()
+
+
 @app.get("/api/assortment")
 def api_assortment():
     return assortment.assortment_breadth()

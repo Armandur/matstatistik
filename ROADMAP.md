@@ -16,11 +16,16 @@
 - **Ursprung / svenskandel** - svenskandel per kedja/kategori + topp-ursprungsländer. Origin ur
   `catalog_products.origin` (Axfood via `ean_cache`, code-join). Täckning visas (ICA bara ~8 %, tunt).
   Lättviktig landnormalisering (`.capitalize()`, svensk = "Sverige" i ursprungslistan), ingen babel.
+- **Prisnivå-index** - hur mycket DYRARE än billigaste tillgängliga är varje kedja (median-index,
+  100 = billigast i varan). Komplement till vinstandelen (magnitud vs frekvens). Per kedja + per kategori.
+- **Flik-navigering** - panelerna är flikar (sticky nav), all data laddas upp front -> direkt växling.
 
 ## Nästa (tvärsnitt, signal direkt - ingen historik krävs)
 
-- **Jämförpris-anomalier** - samma EAN, stor skillnad i `comparison_value` (kr/kg|l|st). Representativt
-  jämförpris finns nu på katalograderna (snitt över butiker för ICA/Coop), så detta är ett litet steg.
+- ~~Jämförpris-anomalier (samma EAN)~~ - UTGÅR: för samma EAN är förpackningen identisk, så
+  jämförpris-spridningen är proportionell mot råpris-spridningen som redan visas i "Matchade varor".
+  En meningsfull variant kräver matchning av OLIKA EAN (substitut) eller outlier-detektion inom
+  kategori - större jobb, ej prioriterat.
 
 ## Senare
 

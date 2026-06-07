@@ -15,6 +15,19 @@
     </div>
   </header>
 
+  <nav class="tabs" id="tabs">
+    <div class="wrap">
+      <button class="tab active" data-target="summary">Översikt</button>
+      <button class="tab" data-target="h2h">Billigast</button>
+      <button class="tab" data-target="categories">Per kategori</button>
+      <button class="tab" data-target="pricelevel">Prisnivå</button>
+      <button class="tab" data-target="assortment">Sortiment</button>
+      <button class="tab" data-target="privatelabel">Egna märken</button>
+      <button class="tab" data-target="origin">Ursprung</button>
+      <button class="tab" data-target="products">Varulista</button>
+    </div>
+  </nav>
+
   <main class="wrap">
     <section id="summary" class="panel">
       <h2>Kedjor i datan</h2>
@@ -36,6 +49,18 @@
       <h2>Per kategori</h2>
       <p class="sub">Vilken kedja vinner flest matchade varor i varje kategori, och hur stort prisspannet typiskt är.</p>
       <div id="catTable"></div>
+    </section>
+
+    <section id="pricelevel" class="panel">
+      <h2>Prisnivå</h2>
+      <p class="sub">Hur mycket <b>dyrare</b> än billigaste tillgängliga är varje kedja i snitt? För varje
+        matchad vara sätts billigaste kedjan = 100; index visar typläget (median) över kedjans varor.
+        Komplement till "vem är billigast" (frekvens) &ndash; det här visar magnituden. Varje kedja mäts
+        mot sin egen varumängd, så läs det som nivå.</p>
+      <div id="levelChains" class="winrates"><div class="loading">Laddar&hellip;</div></div>
+      <h3>Prisnivå per kategori</h3>
+      <p class="sub">Median-index per kanonisk kategori och kedja (100 = billigast i den varan). Markerad cell = lägst (billigast).</p>
+      <div id="levelMatrix"></div>
     </section>
 
     <section id="assortment" class="panel">
