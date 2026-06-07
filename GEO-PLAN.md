@@ -3,25 +3,24 @@
 Plan för geo-/kartlagret. Beslutat 2026-06-07: **PostGIS på matbutikers DB** (användarens val),
 byggt via **dump -> restore i en ny container** (säkrast, ingen musl->glibc-kollationsrisk).
 
-## Blockare just nu: disk
+## Status
 
-VM-disken var 93 % full (3,8 GB ledigt) 2026-06-07; en säker dump/restore behöver ~12-15 GB ledigt
-för den nya volymen. **Väntar på att Rasmus utökar VM-disken** (växer `vda` på Unraid-hosten).
+- **Fas 1 (PostGIS-migrering): KLAR 2026-06-07.** Disk utökad (194 GB, 137 GB ledigt). Migrerat
+  `postgres:16-alpine` (musl, 16.14) -> `postgis/postgis:16-3.5` (glibc, 16.9) via dump/restore.
+  Alla 34 app-tabeller + sekvenser verifierade identiska, PostGIS 3.5 aktivt, matstat read-only OK.
+- **Fas 2 (SCB-ingestion): ej påbörjad.**
+- **Fas 3 (analys + karta): ej påbörjad.**
 
-### Disk-layout (för resize)
+### Rollback-artefakter (behåll tills allt körts grönt ett tag)
 
-Virtuell disk `vda` (60 GB) -> `vda3` -> LVM `ubuntu-vg/ubuntu-lv` (ext4, `/`). Allt är allokerat ut
-till `/`. Efter att den virtuella disken växts på hosten (rekommendation: +30 GB -> 90 GB):
+- Gammal container: `matbutiker-pg-old` (stoppad) + volym `matbutiker_pgdev` (orörd). Rulla tillbaka:
+  stoppa nya `matbutiker-pg-dev`, döp om gamla tillbaka, starta den.
+- Ny volym (i drift): `matbutiker_pgdev_gis`.
+- Off-volym-dump: `/mnt/vmworkspace/backup/fyndkartan_20260607.dump` (619 MB, host-storage).
 
-```bash
-sudo growpart /dev/vda 3
-sudo pvresize /dev/vda3
-sudo lvextend -l +100%FREE /dev/ubuntu-vg/ubuntu-lv
-sudo resize2fs /dev/ubuntu-vg/ubuntu-lv
-df -h /                     # verifiera ~30 GB ledigt
-```
+Städa när tryggt: `docker rm matbutiker-pg-old && docker volume rm matbutiker_pgdev`.
 
-## Fas 1: PostGIS-migrering (dump -> restore)
+## Fas 1: PostGIS-migrering (dump -> restore) - UTFÖRT
 
 PG-containern `matbutiker-pg-dev` (manuell `docker run`, image `postgres:16-alpine`, volym
 `matbutiker_pgdev`, port 5433->5432, env user/pw/db = fyndkartan). Data = 12 GB, **observationer
@@ -60,3 +59,12 @@ Tabeller i `matstat`-schemat (ej matbutikers `public`):
   REINDEX. (In-place-swap undveks just pga den risken + att observationerna ej är återskapbara.)
 - Per-butik-prisindex (pris/produkt-snitt) över catalog_store_prices tog ~33 s i test - cacha/
   materialisera, kör inte per request.
+- **Lärdomar från Fas 1-körningen:**
+  - `postgis/postgis`-imagen aktiverar PostGIS i `POSTGRES_DB` redan vid initdb (postgis,
+    postgis_topology, fuzzystrmatch, postgis_tiger_geocoder) -> inget separat `CREATE EXTENSION` behövs.
+  - matstat-rollen skapades i nya containern **före** restore -> dumpens table-ACLs (GRANT SELECT
+    TO matstat) applicerades automatiskt. Annars hade `--exit-on-error` haltat på okänd roll.
+  - Image är PG 16.9, dumpen 16.14 (minor *nedåt* inom samma major). `-Fc` är logisk replay -> ren
+    restore, tom stderr. OK inom major.
+  - Kör `vacuumdb --analyze-only` efter restore: fräsch restore saknar planner-statistik -> annars
+    patologiskt långsamma queries tills autovacuum hinner ikapp.
