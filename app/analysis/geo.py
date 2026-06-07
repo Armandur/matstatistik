@@ -297,20 +297,40 @@ def price_by_lan():
 
 # --- Karta: regions-choropleth ---
 
-def region_geojson():
-    """Län-polygoner (förenklade) + genomsnittligt ICA-prisindex per län, för choropleth-karta."""
-    rows = query(
-        "WITH idx AS (SELECT g.lanskod, round(avg(spi.price_index),1) AS ica_index "
-        "FROM matstat.store_price_index spi JOIN matstat.store_geo g USING (chain, store_id) "
-        "WHERE spi.chain='ica' AND spi.n_products>=:min GROUP BY g.lanskod) "
-        "SELECT l.lanskod, l.namn, idx.ica_index, ST_AsGeoJSON(ST_Simplify(l.geom,0.02)) AS geojson "
-        "FROM matstat.lan l LEFT JOIN idx ON idx.lanskod=l.lanskod",
-        {"min": _MIN_PRODUCTS},
-    )
-    return {"type": "FeatureCollection", "features": [
+def region_geojson(level="lan", metric="price"):
+    """Choropleth-GeoJSON: län- eller kommun-polygoner (förenklade) + ett mått per region.
+    metric='price' = genomsnittligt ICA-prisindex (kommun gallras till >=3 ICA-butiker, annars brus);
+    metric='density' = butiker per 10 000 inv. (bara kommun; robust överallt)."""
+    level = "kommun" if level == "kommun" else "lan"
+    simp = 0.005 if level == "kommun" else 0.02
+
+    if metric == "density" and level == "kommun":
+        rows = query(
+            "WITH d AS (SELECT kommunkod, count(*) AS s FROM matstat.store_geo GROUP BY kommunkod) "
+            "SELECT k.namn, round(d.s::numeric/kk.folkmangd*10000,2) AS val, d.s AS n, "
+            "ST_AsGeoJSON(ST_Simplify(k.geom,:simp)) AS geojson "
+            "FROM matstat.kommun k JOIN matstat.kommun_klass kk ON kk.kommunkod=k.kommunkod "
+            "LEFT JOIN d ON d.kommunkod=k.kommunkod",
+            {"simp": simp},
+        )
+        kind, label = "density", "Butiker per 10 000 inv."
+    else:
+        key = "kommunkod" if level == "kommun" else "lanskod"
+        having = "HAVING count(*) >= 3" if level == "kommun" else ""
+        rows = query(
+            f"WITH idx AS (SELECT g.{key} AS rk, round(avg(spi.price_index),1) AS val, count(*) AS n "
+            "FROM matstat.store_price_index spi JOIN matstat.store_geo g USING (chain, store_id) "
+            f"WHERE spi.chain='ica' AND spi.n_products>=:min GROUP BY g.{key} {having}) "
+            f"SELECT t.namn, idx.val, idx.n, ST_AsGeoJSON(ST_Simplify(t.geom,:simp)) AS geojson "
+            f"FROM matstat.{level} t LEFT JOIN idx ON idx.rk=t.{key}",
+            {"min": _MIN_PRODUCTS, "simp": simp},
+        )
+        kind, label = "price", "ICA-prisindex"
+
+    return {"kind": kind, "label": label, "type": "FeatureCollection", "features": [
         {"type": "Feature",
          "properties": {"namn": r["namn"],
-                        "ica_index": float(r["ica_index"]) if r["ica_index"] is not None else None},
+                        "val": float(r["val"]) if r["val"] is not None else None, "n": r["n"]},
          "geometry": json.loads(r["geojson"])}
         for r in rows
     ]}

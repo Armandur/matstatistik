@@ -131,8 +131,8 @@ def api_geo_price_lan():
 
 
 @app.get("/api/geo/region-geojson")
-def api_geo_region_geojson():
-    return geo.region_geojson()
+def api_geo_region_geojson(level: str = "lan", metric: str = "price"):
+    return geo.region_geojson(level=level, metric=metric)
 
 
 @app.get("/api/products")
