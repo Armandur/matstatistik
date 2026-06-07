@@ -118,6 +118,43 @@ async function loadAssortment() {
   $("#breadthMatrix").innerHTML = head + body + "</tbody></table>";
 }
 
+async function loadPrivateLabel() {
+  const d = await get("/api/private-label");
+  const maxShare = Math.max(...d.chains.map((c) => c.pl_share_pct || 0), 1);
+  $("#plChains").innerHTML = d.chains
+    .map((c) => {
+      const disc =
+        c.discount_pct == null
+          ? "<span style='color:var(--muted)'>för lite data</span>"
+          : `eget märke <b>${c.discount_pct} %</b> billigare` +
+            (c.cohorts < 8 ? ` <span style="color:var(--muted)">(osäkert, ${c.cohorts} kat.)</span>` : "");
+      return `<div class="wr">
+        <span class="lbl">${esc(c.label)}</span>
+        <span class="bar"><span class="fill" style="width:${((c.pl_share_pct || 0) / maxShare) * 100}%;background:${c.color}"></span></span>
+        <span class="val"><b>${c.pl_share_pct} %</b> eget · ${disc}</span>
+      </div>`;
+    })
+    .join("");
+  const order = d.chain_order;
+  const head =
+    `<table class="matrix"><thead><tr><th>Kategori</th>` +
+    order.map((ch) => `<th class="num"><span class="dot" style="background:${d.chain_meta[ch].color}"></span>${esc(d.chain_meta[ch].label)}</th>`).join("") +
+    `</tr></thead><tbody>`;
+  const body = d.categories
+    .map((c) => {
+      const best = order.reduce((b, ch) => ((c.shares[ch] ?? -1) > (c.shares[b] ?? -1) ? ch : b), order[0]);
+      return `<tr><td class="lead">${esc(c.label)}</td>${order
+        .map((ch) => {
+          const v = c.shares[ch];
+          const cell = v == null ? "-" : v + " %";
+          return `<td class="num ${ch === best && v ? "best" : ""}" title="${c.counts[ch]} varor">${cell}</td>`;
+        })
+        .join("")}</tr>`;
+    })
+    .join("");
+  $("#plMatrix").innerHTML = head + body + "</tbody></table>";
+}
+
 let prodOffset = 0;
 const PAGE = 100;
 
@@ -157,7 +194,7 @@ $("#moreBtn").addEventListener("click", () => loadProducts(false));
 
 (async () => {
   try {
-    await Promise.all([loadSummary(), loadH2H(), loadCategories(), loadAssortment()]);
+    await Promise.all([loadSummary(), loadH2H(), loadCategories(), loadAssortment(), loadPrivateLabel()]);
     await loadProducts(true);
   } catch (e) {
     console.error(e);

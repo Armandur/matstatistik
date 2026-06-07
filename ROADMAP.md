@@ -7,12 +7,14 @@
 - **Steg 1 - Prisjämförelse mellan kedjor** (tvärsnitt): kedjeöversikt, "vem är billigast"
   (vinstandel + parvisa tvekamper), per-kategori-vinnare + median-prisspann, bläddringsbar lista
   över matchade varor med pris per kedja och prisspridning.
+- **Sortimentsbredd** - distinkta EAN per kedja, andel unika (exklusiva) varor, kategori-matris.
+- **Private label vs branded** - andel eget märke per kedja/kategori + median prisrabatt vs branded
+  (jämförpris inom kategori+enhet-kohorter). PL-detektion: ICA via EAN-prefix 731869 (brand saknas
+  i katalogen), övriga via `private_brands`. ICA/Coop-jämförpris hämtas som snitt ur
+  `catalog_store_prices` (glest i `catalog_products`).
 
 ## Nästa (tvärsnitt, signal direkt - ingen historik krävs)
 
-- **Private label vs branded** - prisgap mellan egna märkesvaror och branded per kategori/kedja.
-  Egna märken matchar inte cross-chain (kedjeinterna EAN); använd `product_matches` (manuella
-  paringar) + `private_brands` för private-label-detektion.
 - **Ursprung / svenskandel** - andel svenskt per kedja/kategori ur `catalog_products.origin`
   (+ `ean_cache` för Axfood). Kräver landnormalisering (kopiera `api/countries` eller babel direkt).
 - **Sortimentsbredd/täckning** - antal distinkta varor per kedja per kategori; vem har bredast utbud,

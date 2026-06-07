@@ -12,7 +12,8 @@ import time
 
 from ..config import CATALOG_TTL_SECONDS, PRICED_CHAINS
 from ..db import query
-from ..normalize import category_for, manufacturer_canonical, manufacturer_key, norm_unit, normalize_ean
+from ..normalize import (category_for, is_private_label, manufacturer_canonical, manufacturer_key,
+                         norm_unit, normalize_ean)
 
 _lock = threading.Lock()
 _cache = {"ts": 0.0, "products": None, "ean_index": None}
@@ -23,18 +24,21 @@ _MIN_PRICE = 1.0  # golv: priser under 1 kr är källskräp (0,01-rader) -> utes
 
 
 def _load_store_means():
-    """{(chain, product_id): mean_price} - genomsnittligt hyllpris över butiker (ICA/Coop).
+    """{(chain, product_id): (mean_price, mean_cmp, unit)} - genomsnitt över butiker (ICA/Coop).
 
-    ICA/Coop:s `catalog_products.price` är glest satt (en fast representativ butik), men det
-    riktiga per-butik-priset finns i catalog_store_prices. Snittet över butiker är ett RÄTTVIST
-    nationellt representativt pris (price_min vore 'billigaste butik' -> skevt billigt). ~8 s
-    aggregering över ~20M rader, cachas via katalog-TTL:n. Axfood/CG saknas här (nationella)."""
+    ICA/Coop:s `catalog_products.price`/`comparison_value` är glest satta (en fast representativ
+    butik), men de riktiga per-butik-värdena finns i catalog_store_prices. Snittet över butiker är
+    ett RÄTTVIST nationellt representativt värde (price_min vore 'billigaste butik' -> skevt billigt).
+    ~8 s aggregering över ~20M rader, cachas via katalog-TTL:n. Axfood/CG saknas här (nationella).
+    comparison_unit är konstant per vara -> MAX() plockar bara ett icke-null värde."""
     rows = query(
-        "SELECT chain, product_id, AVG(price) AS mean_price "
+        "SELECT chain, product_id, AVG(price) AS mean_price, "
+        "AVG(comparison_value) FILTER (WHERE comparison_value > 0) AS mean_cmp, "
+        "MAX(comparison_unit) AS unit "
         "FROM catalog_store_prices WHERE price > 0 AND chain IN ('ica','coop') "
         "GROUP BY chain, product_id"
     )
-    return {(r["chain"], r["product_id"]): r["mean_price"] for r in rows}
+    return {(r["chain"], r["product_id"]): (r["mean_price"], r["mean_cmp"], r["unit"]) for r in rows}
 
 
 def _representative_price(row, store_means):
@@ -43,12 +47,24 @@ def _representative_price(row, store_means):
     chain = row["chain"]
     if chain in _PER_STORE_CHAINS:
         m = store_means.get((chain, row["product_id"]))
-        if m and m > 0:
-            return m
+        if m and m[0] and m[0] > 0:
+            return m[0]
         lo, hi = row["price_min"], row["price_max"]
         if lo and hi and lo > 0:
             return (lo + hi) / 2
     return row["price"] if row["price"] and row["price"] > 0 else None
+
+
+def _representative_cmp(row, store_means):
+    """Representativt jämförpris (comparison_value, unit) - snitt över butiker för ICA/Coop
+    (katalogen är gles där), nationellt värde för Axfood/CG. (None, None) om saknas."""
+    chain = row["chain"]
+    if chain in _PER_STORE_CHAINS:
+        m = store_means.get((chain, row["product_id"]))
+        if m and m[1] and m[1] > 0:
+            return m[1], norm_unit(m[2])
+    cv = row["comparison_value"]
+    return (cv, norm_unit(row["comparison_unit"])) if cv and cv > 0 else (None, None)
 
 
 def _load_products():
@@ -69,6 +85,7 @@ def _load_products():
         price = _representative_price(r, store_means)
         if price is None or price < _MIN_PRICE:
             continue
+        cmp_value, cmp_unit = _representative_cmp(r, store_means)
         out.append({
             "chain": r["chain"],
             "ean": ean,
@@ -76,10 +93,11 @@ def _load_products():
             "brand": r["brand"],
             "manufacturer": manufacturer_canonical(r["brand"]),
             "manufacturer_key": manufacturer_key(r["brand"]),
+            "private_label": is_private_label(r["chain"], r["brand"], ean),
             "origin": r["origin"],
             "price": round(price, 2),
-            "comparison_value": r["comparison_value"],
-            "comparison_unit": norm_unit(r["comparison_unit"]),
+            "comparison_value": cmp_value,
+            "comparison_unit": cmp_unit,
             "category": category_for(r["chain"], r["category_raw"]),
         })
     return out

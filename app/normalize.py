@@ -77,15 +77,32 @@ _AXFOOD = ("willys", "hemkop")
 
 _CATEGORY_MAP = {}        # (chain_key, raw_key) -> kanonisk nyckel
 _MANUFACTURER_MAP = {}    # grupperingsnyckel -> display-override
+_PRIVATE_BRANDS = {}      # chain -> set(manufacturer_key(brand)) för kedjans egna märken
+
+# ICA saknar brand-fält helt i katalogen; deras egna märken har istället EAN-prefix 731869
+# ("ICA Basic"/"ICA Gott Liv"/...). Övriga kedjor identifieras via private_brands-tabellen.
+_ICA_PRIVATE_PREFIX = "731869"
 
 
 def load_maps():
     """Läs mappnings-tabellerna ur PG till minnet (anropas vid uppstart)."""
-    global _CATEGORY_MAP, _MANUFACTURER_MAP
+    global _CATEGORY_MAP, _MANUFACTURER_MAP, _PRIVATE_BRANDS
     _CATEGORY_MAP = {(r["chain_key"], r["raw_key"]): r["canonical"]
                      for r in query("SELECT chain_key, raw_key, canonical FROM category_map")}
     _MANUFACTURER_MAP = {r["key"]: r["canonical"]
                          for r in query("SELECT key, canonical FROM manufacturer_map")}
+    pb = {}
+    for r in query("SELECT chain, brand FROM private_brands"):
+        pb.setdefault(r["chain"], set()).add(manufacturer_key(r["brand"]))
+    _PRIVATE_BRANDS = pb
+
+
+def is_private_label(chain, brand, ean):
+    """True om varan är kedjans egna märke. ICA: EAN-prefix 731869 (brand saknas);
+    övriga: normaliserad brand finns i kedjans private_brands."""
+    if chain == "ica":
+        return bool(ean and ean.startswith(_ICA_PRIVATE_PREFIX))
+    return manufacturer_key(brand) in _PRIVATE_BRANDS.get(chain, ())
 
 
 def _raw_key(chain, raw):

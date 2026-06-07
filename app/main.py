@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.requests import Request
 
-from .analysis import assortment, catalog, price_compare
+from .analysis import assortment, catalog, price_compare, private_label
 from .normalize import load_maps
 
 BASE = Path(__file__).resolve().parent
@@ -58,6 +58,11 @@ def api_categories(min_chains: int = Query(2, ge=2, le=5)):
 @app.get("/api/assortment")
 def api_assortment():
     return assortment.assortment_breadth()
+
+
+@app.get("/api/private-label")
+def api_private_label():
+    return private_label.private_label_overview()
 
 
 @app.get("/api/products")
