@@ -16,9 +16,14 @@ och `../matbutiker/CLAUDE.md` för datakälle-fakta.
 
 - **Backend:** Python 3.12 + FastAPI (uvicorn). SQLAlchemy Core mot Postgres (read-only), `psycopg`.
 - **Frontend:** vanilla JS + HTML + CSS, ingen bundler. Statisk `app/static/` + Jinja2-skal.
-- **Körning (dev):** `​.venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8800`
-  (logga till `dev.log`). Servern förvärmer katalog-snapshotet i lifespan (~10 s). Kör utan
-  `--reload` -> starta om efter kodändring. Nås på `ubuntu-ai:8800`.
+- **Körning (dev) - Claude startar och startar om servrarna själv** (inte användaren):
+  - matstatistik: `.venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8800 > dev.log 2>&1`
+    (bakgrund). Förvärmer katalog-snapshotet i lifespan (~10-30 s). Nås på `ubuntu-ai:8800`.
+  - matbutiker (datakälla-appen): `cd ~/workspace/matbutiker && .venv/bin/python -m uvicorn
+    api.main:app --host 0.0.0.0 --port 8700 > dev.log 2>&1` (notera `api.main`, ingen `.env` krävs).
+  - Kör utan `--reload` -> efter Python-ändring: `pkill -f "uvicorn app.main"` och starta om
+    (statiska filer/Jinja serveras färskt, så frontend-ändringar kräver bara webbläsar-reload).
+    Verifiera via `curl -s localhost:8800/healthz` + kontrollera `dev.log`.
 - **Ingen Gemini-delegering** (samma som matbutiker): Claude gör alla ändringar direkt.
 
 ## Filstruktur
