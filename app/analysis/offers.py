@@ -58,6 +58,8 @@ def _category_intensity():
     )
     cats = {}
     for r in rows:
+        if r["chain"] not in _META:  # skydda mot kedja utanför PRICED_CHAINS (t.ex. framtida Lidl-offers)
+            continue
         cat = category_for(r["chain"], r["category_raw"])
         c = cats.setdefault(cat, {"offers": 0, "by_chain": {ch: 0 for ch in _CHAIN_ORDER},
                                   "depth_sum": 0.0, "depth_n": 0})

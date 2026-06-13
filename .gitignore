@@ -6,3 +6,4 @@ tmp/
 *.db
 dev.log
 *.egg-info/
+tmp/gemini/

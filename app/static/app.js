@@ -296,8 +296,8 @@ async function loadDispersion() {
       </div>`;
     })
     .join("") +
-    `<div class="buck-legend">${d.chains.length && d.chains[0].buckets
-      .map((b, i) => `<span class="lg"><span class="sw" style="background:${DISP_BUCKET_COLORS[i]}"></span>${esc(b.label)}</span>`).join("")}</div>`;
+    `<div class="buck-legend">${d.chains.length ? d.chains[0].buckets
+      .map((b, i) => `<span class="lg"><span class="sw" style="background:${DISP_BUCKET_COLORS[i]}"></span>${esc(b.label)}</span>`).join("") : ""}</div>`;
   const meta = d.chain_meta;
   const head =
     `<table class="matrix"><thead><tr><th>Kategori</th>` +
@@ -339,7 +339,8 @@ async function loadRepricing() {
     .map((c) => {
       const tot = c.changes || 1;
       const up = c.median_increase_pct == null ? "-" : "+" + c.median_increase_pct + " %";
-      const down = c.median_decrease_pct == null ? "-" : c.median_decrease_pct + " %";
+      // sänkningar lagras negativa; visa absolutbelopp så "sänkningar (median X %)" inte dubbel-negerar
+      const down = c.median_decrease_pct == null ? "-" : Math.abs(c.median_decrease_pct) + " %";
       return `<div class="pair">
         <div class="head"><span class="vs"><span class="dot" style="background:${c.color}"></span>${esc(c.label)}</span>
           <span class="n">${num(c.products_repriced)} varor bytte pris</span></div>

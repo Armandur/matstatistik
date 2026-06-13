@@ -18,7 +18,7 @@ butiksantalet, och ICA:s viktvaror ("Savoykål ca 1,15kg" = pris × faktisk vikt
 dessutom till max/min <= 3 så viktvaror/gränsfall inte dominerar."""
 import threading
 import time
-from statistics import median
+from statistics import median, quantiles
 
 from ..config import CHAINS
 from ..db import query
@@ -84,12 +84,14 @@ def _shape(per_chain, cats):
             continue
         s = sorted(pc["cvs"])
         top = sorted(pc["top"], key=lambda x: x["cv_pct"], reverse=True)[:15]
+        # Kvartiler med samma (interpolerande) metod som medianen - inte rå nearest-rank-indexering
+        q25, q50, q75 = (quantiles(s, n=4) if n >= 2 else (s[0], s[0], s[0]))
         chains.append({
             "chain": ch, "label": CHAINS[ch]["label"], "color": CHAINS[ch]["color"],
             "products": n,
-            "median_cv_pct": round(median(s), 1),
-            "p25_cv_pct": round(s[int(0.25 * n)], 1),
-            "p75_cv_pct": round(s[int(0.75 * n)], 1),
+            "median_cv_pct": round(q50, 1),
+            "p25_cv_pct": round(q25, 1),
+            "p75_cv_pct": round(q75, 1),
             "buckets": [{"label": _BUCKET_LABELS[i], "n": pc["buckets"][i],
                          "pct": round(100 * pc["buckets"][i] / n, 1)} for i in range(len(_BUCKETS))],
             "top": top,
@@ -115,7 +117,8 @@ def _ensure_fresh():
     if _cache["data"] is None or (time.time() - _cache["ts"]) > _TTL:
         with _lock:
             if _cache["data"] is None or (time.time() - _cache["ts"]) > _TTL:
-                _cache.update(ts=time.time(), data=_load())
+                data = _load()  # ts sätts EFTER laddningen (~20s) så cache_age startar på 0, inte 20
+                _cache.update(ts=time.time(), data=data)
 
 
 def store_dispersion():
