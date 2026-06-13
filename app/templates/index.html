@@ -26,6 +26,9 @@
       <button class="tab" data-target="assortment">Sortiment</button>
       <button class="tab" data-target="privatelabel">Egna märken</button>
       <button class="tab" data-target="origin">Ursprung</button>
+      <button class="tab" data-target="offers">Erbjudanden</button>
+      <button class="tab" data-target="dispersion">Butiksspridning</button>
+      <button class="tab" data-target="repricing">Prisrörelser</button>
       <button class="tab" data-target="geo">Geografi</button>
       <button class="tab" data-target="products">Varulista</button>
     </div>
@@ -100,6 +103,78 @@
       <h3>Svenskandel per kategori</h3>
       <p class="sub">Procent svenskt per kanonisk kategori och kedja (tomt = för få varor med känt ursprung).</p>
       <div id="originMatrix"></div>
+    </section>
+
+    <section id="offers" class="panel">
+      <h2>Erbjudanden &ndash; vem rear mest och djupast?</h2>
+      <p class="sub">Tvärsnitt av <b>aktuella</b> erbjudanden (cachade per butik). Erbjudanden är per butik,
+        så rena antal skalar med kedjans butiksantal &ndash; därför <b>per butik</b>. Rabattdjup =
+        besparing/ordinarie (multibuy-säkert). Coop kodar rabatt som <b>medlemspris</b> utan besparingsbelopp,
+        så djupet visas som &ldquo;-&rdquo; där &ndash; medlemspris-andelen fångar Coops mekanik i stället.</p>
+
+      <h3>Erbjudanden per butik</h3>
+      <p class="sub">Hur många aktiva erbjudanden en typisk butik i kedjan har just nu.</p>
+      <div id="offerPerStore" class="winrates"><div class="loading">Laddar&hellip;</div></div>
+
+      <h3>Rabattdjup &amp; medlemspris</h3>
+      <p class="sub">Typiskt rabattdjup (median) bland erbjudanden med känd besparing, och hur stor andel
+        av erbjudandena som är medlems-/klubbpris. ICA bär besparing (ej medlemspris-flagga); Coop tvärtom.</p>
+      <div id="offerDepth" class="winrates"></div>
+
+      <h3>Vilka kategorier reas mest?</h3>
+      <p class="sub">Antal aktiva erbjudanden per kanonisk kategori (fördelat per kedja) och snittrabatt.
+        Obs: Willys saknar kategori på sina erbjudanden &ndash; de ingår i per-kedje-talen ovan men inte här.</p>
+      <div id="offerCats"></div>
+    </section>
+
+    <section id="dispersion" class="panel">
+      <h2>Butiksspridning &ndash; kostar samma vara olika i olika butiker?</h2>
+      <p class="sub">ICA och Coop sätter pris <b>per butik</b> (Willys/Hemköp/City Gross är nationella).
+        Med den fulla per-butik-crawlen kan vi mäta hur mycket samma vara (samma artikel) varierar mellan
+        kedjans butiker. Måttet är <b>variationskoefficienten</b> (standardavvikelse/snitt) &ndash; robust
+        mot enstaka avvikande butiker, till skillnad från dyraste/billigaste-spann som med hundratals
+        butiker mest fångar viktvaror ("ca 1,15 kg") och extremer. Endast varor i &ge;5 butiker, källskräp
+        (10x-spann) bortfiltrerat.</p>
+
+      <h3>Typisk butiksspridning per kedja</h3>
+      <p class="sub">Median av variationskoefficienten över kedjans varor: så mycket varierar ett typiskt
+        pris mellan butikerna. Spannet visar mellersta hälften (kvartil 25&ndash;75).</p>
+      <div id="dispChains" class="winrates"><div class="loading">Laddar&hellip; (tungt aggregat, ~20 s första gången)</div></div>
+
+      <h3>Fördelning</h3>
+      <p class="sub">Hur stor andel av varorna som har liten respektive stor butiksspridning.</p>
+      <div id="dispBuckets"></div>
+
+      <h3>Spridning per kategori</h3>
+      <p class="sub">Median-spridning (CV) per kanonisk kategori. Tomt = för få varor (&lt;20).</p>
+      <div id="dispCats"></div>
+
+      <h3>Störst butiksskillnad</h3>
+      <p class="sub">Varor med verklig prisskillnad mellan butiker (begränsat till max/min &le;3 så viktvaror
+        inte dominerar). Priset gäller billigaste och dyraste butik.</p>
+      <div id="dispTop"></div>
+    </section>
+
+    <section id="repricing" class="panel">
+      <h2>Prisrörelser &ndash; vilka varor har bytt pris?</h2>
+      <p class="caveat">&#9888; Detta är <b>inte</b> ett inflationsindex. Historiken är bara ~10 dagar och
+        de första crawl-dagarna skrev en baslinje per vara (inte verkliga ändringar), så den första
+        "ändringen" jämförs mot en ostadig start. Läs det som <b>omprissättnings-aktivitet och de största
+        rörelserna</b> &ndash; inte en pristrend. En riktig prisutveckling kommer när historiken vuxit.</p>
+      <p class="sub">Endast <b>nationella kedjor</b> (Willys/Hemköp/City Gross) &ndash; ett pris per vara, så
+        en ändring är en riktig omprissättning. ICA/Coop är per-butik och deras "ändringar" speglar
+        crawl-kadensen, inte marknaden &ndash; deras butiks-variation finns i Butiksspridning i stället.
+        <span id="repWindow" class="muted"></span></p>
+
+      <h3>Omprissättnings-aktivitet</h3>
+      <p class="sub">Hur många varor som bytt pris i fönstret, och fördelningen höjningar/sänkningar med
+        typisk storlek (median).</p>
+      <div id="repChains"></div>
+
+      <h3>Största rörelser</h3>
+      <p class="sub">Varor med störst prishöjning respektive -sänkning. Mycket är färskvaror (säsong/skörd)
+        &ndash; en vara kan dyka upp i båda listorna (volatil, inte trend).</p>
+      <div id="repMovers"></div>
     </section>
 
     <section id="geo" class="panel">

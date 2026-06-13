@@ -19,6 +19,19 @@
 - **Prisnivå-index** - hur mycket DYRARE än billigaste tillgängliga är varje kedja (median-index,
   100 = billigast i varan). Komplement till vinstandelen (magnitud vs frekvens). Per kedja + per kategori.
 - **Flik-navigering** - panelerna är flikar (sticky nav), all data laddas upp front -> direkt växling.
+- **Erbjudande-intensitet + medlemspris** (`offers.py`, flik "Erbjudanden") - tvärsnitt ur offers:
+  erbjudanden/butik (normaliserat för butiksantal), medlemspris-andel per kedja (Coop 26 %, ICA 0 -
+  ICA bär savings, Coop member_price), median-rabattdjup via savings/(price+savings) (ICA 25 %, Hemköp
+  24 %, Willys 20 %, CG 15 %; Coop saknar savings -> djup "-"), per-kategori-fördelning + snittrabatt.
+  Willys saknar kategori på erbjudanden -> exkluderas ur kategori-vyn (men ej per-kedje-talen).
+- **Butiksspridning ICA/Coop** (`dispersion.py`, flik "Butiksspridning") - hur mycket samma vara varierar
+  mellan kedjans butiker, möjliggjort av den fulla per-butik-crawlen. Mått = CV (median ICA ±7 %, Coop
+  ±4 %), inte max/min-spann (extremvärdes-statistik + ICA-viktvaror). Fördelnings-hinkar, per kategori,
+  topp-lista (verklig skillnad, max/min<=3). Tungt aggregat ~20s -> egen lazy TTL-cache.
+- **Prisrörelser** (`timeseries.py`, flik "Prisrörelser") - omprissättnings-aktivitet + största rörelser,
+  nationella kedjor (ICA/Coop = crawl-kadens-brus). EJ inflation - hårt flaggat (10 dagar + baslinje-
+  artefakt; data övervägande sänkningar/volatila färskvaror). Ersätter inte "Tidsserier" nedan (riktig
+  prisutveckling väntar fortfarande på historik), utan är den ärliga MVP:n med dagens data.
 - **Geo / SCB-lager (karta)** - butiker lägesbestäms (PostGIS point-in-polygon) till kommun/län,
   tätort/småort, DeSO/RegSO via SCB:s öppna geodata. Geo-flik: per-butik-prisindex per urbanitet
   (ICA/Coop, U-form - dyrast i storstad + landsbygd, billigast i mellanstad), kedje-/format-tillgång
@@ -41,12 +54,12 @@
     sysselsättning). Möjliggör t.ex. pris vs medelålder/barnfamiljer per område.
   - **Åldersfiltrerad ekonomisk standard** (Alder 20-64) för att undvika student-DeSO-fallgropen.
   - Mekaniskt, lågprioriterat (Rasmus 2026-06-07: "mest relevant med det vi har nu").
-- **Tidsserier (när historiken vuxit)** - prisutveckling/inflation per kategori/kedja ur
-  `catalog_price_observations` (append-on-change -> window/LAG, fyll luckor). Shrinkflation (jämförpris
-  upp men styckpris stilla). Matpris-index över en kurerad varukorg över tid. **Vänta** - 2026-06-07
-  fanns bara ~4 dagars historik, blir platt.
-- **Erbjudande-intensitet** - rea-frekvens/snittbesparing/djup per kedja ur `offer_observations`.
-- **Medlemspris-effekt** - klubbpris-rabatt per kedja (`member_price`/`savings` i offers).
+- **Tidsserier / riktig inflation (när historiken vuxit)** - prisutveckling per kategori/kedja som
+  INDEX över tid (carry-forward av append-on-change-luckor), inte bara rörelse-räkning som dagens
+  "Prisrörelser". Shrinkflation (jämförpris upp men styckpris stilla). Matpris-index över en kurerad
+  varukorg över tid. **Vänta** - 2026-06-13 fanns ~10 dagars historik dominerad av onboardings-baslinjen;
+  national-kedjorna har bara 1-3 % omprissatta varor -> en kurva blir platt/artefakt-tung. Bygg när det
+  finns några veckor av steady-state-ändringar (ICA/Coop per-butik-crawlen schemalagd 2026-06-10).
 
 ## Tekniska noter / framtida förbättringar
 

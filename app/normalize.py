@@ -118,6 +118,18 @@ def category_for(chain, raw):
     return _CATEGORY_MAP.get(_raw_key(chain, raw), "ovrigt")
 
 
+def category_for_catalog(chain, raw):
+    """Kategori för KATALOG-data (catalog_products/catalog_store_prices). Katalog-crawlen lagrar
+    nav-departement (Coop 'Skafferi'/'Dryck', ICA 'Mejeri & Ägg') som ligger under chain_key
+    '<chain>_nav' i category_map - inte under '<chain>' (där bor offer-nivåns grova nycklar
+    Kolonial/Färsk/Nonfood). Prova standard först (oförändrat beteende), fall tillbaka på nav-varianten
+    bara när standard ger 'ovrigt' -> ren förbättring, ingen regression för befintliga vyer."""
+    c = category_for(chain, raw)
+    if c != "ovrigt":
+        return c
+    return _CATEGORY_MAP.get((f"{chain}_nav", raw), "ovrigt")
+
+
 def category_label(key):
     return CATEGORY_LABELS.get(key, key)
 

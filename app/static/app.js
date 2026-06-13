@@ -229,6 +229,149 @@ async function loadOrigin() {
   $("#originMatrix").innerHTML = head + body + "</tbody></table>";
 }
 
+async function loadOffers() {
+  const d = await get("/api/offers");
+  const maxPer = Math.max(...d.chains.map((c) => c.offers_per_store || 0), 1);
+  $("#offerPerStore").innerHTML = d.chains
+    .map(
+      (c) => `<div class="wr">
+        <span class="lbl">${esc(c.label)}</span>
+        <span class="bar"><span class="fill" style="width:${((c.offers_per_store || 0) / maxPer) * 100}%;background:${c.color}"></span></span>
+        <span class="val"><b>${num(c.offers_per_store)}</b> /butik · ${num(c.offers)} totalt</span>
+      </div>`
+    )
+    .join("");
+  const maxDepth = Math.max(...d.chains.map((c) => c.depth_pct || 0), 1);
+  $("#offerDepth").innerHTML = d.chains
+    .map((c) => {
+      const depth = c.depth_pct == null ? "<span style='color:var(--muted)'>djup saknas (medlemspris)</span>" : `<b>${c.depth_pct} %</b> djup`;
+      return `<div class="wr">
+        <span class="lbl">${esc(c.label)}</span>
+        <span class="bar"><span class="fill" style="width:${((c.depth_pct || 0) / maxDepth) * 100}%;background:${c.color};opacity:${c.depth_pct == null ? 0.35 : 1}"></span></span>
+        <span class="val">${depth} · ${c.member_pct} % medlemspris</span>
+      </div>`;
+    })
+    .join("");
+  const maxCat = Math.max(...d.categories.map((c) => c.offers), 1);
+  $("#offerCats").innerHTML = `<table>
+    <thead><tr><th>Kategori</th><th class="num">Erbjudanden</th><th>Fördelning per kedja</th><th class="num">Snittrabatt</th></tr></thead>
+    <tbody>${d.categories
+      .map((c) => {
+        const chips = c.by_chain
+          .map((w) => `<span class="chip"><span class="dot" style="background:${w.color}"></span>${esc(w.label)} ${num(w.n)}</span>`)
+          .join("");
+        return `<tr>
+          <td class="lead">${esc(c.label)}</td>
+          <td class="num"><b>${num(c.offers)}</b><br><span class="minibar"><span style="width:${(c.offers / maxCat) * 100}%"></span></span></td>
+          <td><div class="chips">${chips}</div></td>
+          <td class="num">${c.depth_pct == null ? "-" : c.depth_pct + " %"}</td>
+        </tr>`;
+      })
+      .join("")}</tbody></table>`;
+}
+
+const DISP_BUCKET_COLORS = ["#3ddc84", "#9ed36a", "#f0c808", "#f0a868", "#e3603b"]; // liten -> stor spridning
+
+async function loadDispersion() {
+  const d = await get("/api/dispersion");
+  const maxCv = Math.max(...d.chains.map((c) => c.median_cv_pct), 1);
+  $("#dispChains").innerHTML = d.chains
+    .map(
+      (c) => `<div class="wr">
+        <span class="lbl">${esc(c.label)}</span>
+        <span class="bar"><span class="fill" style="width:${(c.median_cv_pct / maxCv) * 100}%;background:${c.color}"></span></span>
+        <span class="val"><b>±${c.median_cv_pct} %</b> · kvartil ${c.p25_cv_pct}&ndash;${c.p75_cv_pct} % · ${num(c.products)} varor</span>
+      </div>`
+    )
+    .join("");
+  $("#dispBuckets").innerHTML = d.chains
+    .map((c) => {
+      const segs = c.buckets
+        .map((b, i) => (b.pct > 0
+          ? `<span style="width:${b.pct}%;background:${DISP_BUCKET_COLORS[i]}" title="${esc(b.label)}: ${b.pct} % (${num(b.n)} varor)"></span>`
+          : "")).join("");
+      return `<div class="dispbuck">
+        <div class="head"><span class="vs">${esc(c.label)}</span></div>
+        <div class="split">${segs}</div>
+      </div>`;
+    })
+    .join("") +
+    `<div class="buck-legend">${d.chains.length && d.chains[0].buckets
+      .map((b, i) => `<span class="lg"><span class="sw" style="background:${DISP_BUCKET_COLORS[i]}"></span>${esc(b.label)}</span>`).join("")}</div>`;
+  const meta = d.chain_meta;
+  const head =
+    `<table class="matrix"><thead><tr><th>Kategori</th>` +
+    `<th class="num"><span class="dot" style="background:${meta.ica.color}"></span>ICA</th>` +
+    `<th class="num"><span class="dot" style="background:${meta.coop.color}"></span>Coop</th></tr></thead><tbody>`;
+  const body = d.categories
+    .filter((c) => c.ica.median != null || c.coop.median != null)
+    .map((c) => {
+      const cell = (x) => (x.median == null ? "-" : `±${x.median} %`);
+      const best = (c.ica.median != null && c.coop.median != null)
+        ? (c.ica.median < c.coop.median ? "ica" : "coop") : null;
+      return `<tr><td class="lead">${esc(c.label)}</td>
+        <td class="num ${best === "ica" ? "best" : ""}" title="${num(c.ica.n)} varor">${cell(c.ica)}</td>
+        <td class="num ${best === "coop" ? "best" : ""}" title="${num(c.coop.n)} varor">${cell(c.coop)}</td></tr>`;
+    })
+    .join("");
+  $("#dispCats").innerHTML = head + body + "</tbody></table>";
+  $("#dispTop").innerHTML = d.chains
+    .map(
+      (c) => `<div class="geo-chain">
+        <h4><span class="dot" style="background:${c.color}"></span>${esc(c.label)}</h4>
+        <table class="matrix"><thead><tr><th>Vara</th><th class="num">Billigast&ndash;dyrast butik</th>
+          <th class="num">Spridning</th><th class="num">Butiker</th></tr></thead>
+        <tbody>${c.top
+          .map((t) => `<tr>
+            <td class="lead">${esc(t.name || "(namnlös)")} <span class="tag">${esc(t.category_label)}</span></td>
+            <td class="num">${kr(t.min)} &ndash; ${kr(t.max)}</td>
+            <td class="num"><b>±${t.cv_pct} %</b></td>
+            <td class="num">${num(t.stores)}</td></tr>`)
+          .join("")}</tbody></table></div>`
+    )
+    .join("");
+}
+
+async function loadRepricing() {
+  const d = await get("/api/repricing");
+  $("#repWindow").textContent = d.window.from ? `Fönster: ${d.window.from} – ${d.window.to}.` : "";
+  $("#repChains").innerHTML = d.chains
+    .map((c) => {
+      const tot = c.changes || 1;
+      const up = c.median_increase_pct == null ? "-" : "+" + c.median_increase_pct + " %";
+      const down = c.median_decrease_pct == null ? "-" : c.median_decrease_pct + " %";
+      return `<div class="pair">
+        <div class="head"><span class="vs"><span class="dot" style="background:${c.color}"></span>${esc(c.label)}</span>
+          <span class="n">${num(c.products_repriced)} varor bytte pris</span></div>
+        <div class="split">
+          <span style="width:${(c.increases / tot) * 100}%;background:#e3603b" title="Höjningar: ${c.increases}"></span>
+          <span style="width:${(c.decreases / tot) * 100}%;background:#3ddc84" title="Sänkningar: ${c.decreases}"></span>
+        </div>
+        <div class="gap">${num(c.increases)} höjningar (median ${up}) &middot; ${num(c.decreases)} sänkningar (median ${down})</div>
+      </div>`;
+    })
+    .join("");
+  const moverTable = (movers, sign) =>
+    `<table class="matrix"><tbody>${movers
+      .map((m) => `<tr>
+        <td class="lead">${esc(m.name || "(namnlös)")} <span class="tag">${esc(m.category_label)}</span></td>
+        <td class="num">${kr(m.from)} &rarr; ${kr(m.to)}</td>
+        <td class="num" style="color:${sign > 0 ? "#e3603b" : "#3ddc84"}"><b>${m.pct > 0 ? "+" : ""}${m.pct} %</b></td>
+      </tr>`)
+      .join("")}</tbody></table>`;
+  $("#repMovers").innerHTML = d.chains
+    .map(
+      (c) => `<div class="geo-chain">
+        <h4><span class="dot" style="background:${c.color}"></span>${esc(c.label)}</h4>
+        <div class="movers2">
+          <div><div class="mlbl">Största höjningar</div>${moverTable(c.up_movers, 1)}</div>
+          <div><div class="mlbl">Största sänkningar</div>${moverTable(c.down_movers, -1)}</div>
+        </div>
+      </div>`
+    )
+    .join("");
+}
+
 let prodOffset = 0;
 const PAGE = 100;
 
@@ -557,13 +700,20 @@ async function loadGeo() {
 }
 
 // Flik-navigering: visa en panel i taget (all data laddas upp front -> direkt växling).
+// Undantag: Butiksspridning är ett tungt aggregat (~20 s) -> laddas LAT vid första klick i stället
+// för att blockera initial-laddningen.
 const tabs = document.querySelectorAll(".tab");
 const panels = document.querySelectorAll("main .panel");
+let dispLoaded = false;
 function showTab(id) {
   panels.forEach((p) => p.classList.toggle("hidden", p.id !== id));
   tabs.forEach((t) => t.classList.toggle("active", t.dataset.target === id));
   window.scrollTo({ top: 0 });
   if (id === "geo" && geoMap) geoMap.invalidateSize();  // Leaflet i dold panel -> 0 storlek tills synlig
+  if (id === "dispersion" && !dispLoaded) {
+    dispLoaded = true;
+    loadDispersion().catch((e) => { dispLoaded = false; console.error(e); });
+  }
 }
 tabs.forEach((t) => t.addEventListener("click", () => showTab(t.dataset.target)));
 showTab("summary");
@@ -579,7 +729,7 @@ $("#choroSel").addEventListener("change", (e) => setChoro(e.target.value));
 
 (async () => {
   try {
-    await Promise.all([loadSummary(), loadH2H(), loadCategories(), loadPriceLevel(), loadAssortment(), loadPrivateLabel(), loadOrigin(), loadGeo()]);
+    await Promise.all([loadSummary(), loadH2H(), loadCategories(), loadPriceLevel(), loadAssortment(), loadPrivateLabel(), loadOrigin(), loadOffers(), loadRepricing(), loadGeo()]);
     await loadProducts(true);
   } catch (e) {
     console.error(e);

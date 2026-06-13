@@ -34,13 +34,26 @@ app/
   config.py          # env (DATABASE_URL, PORT, CATALOG_TTL_SECONDS), CHAINS-metadata, PRICED_CHAINS
   db.py              # SQLAlchemy-engine (read-only matstat-roll), query()/scalar()
   normalize.py       # EAN/enhet (kopierat från matbutikers api/matching), kategori-/tillverkar-
-                     #   normalisering (logik kopierad, MAP läses ur PG: category_map/manufacturer_map)
+                     #   normalisering (logik kopierad, MAP läses ur PG: category_map/manufacturer_map).
+                     #   category_for (offer-data) + category_for_catalog (katalog-data: nav-fallback till
+                     #   chain_key '<chain>_nav' när standard ger 'ovrigt' - Coop/ICA-katalog lagrar nav-
+                     #   departement; icke-invasivt, ändrar inte category_for/befintliga vyer)
   analysis/
     catalog.py       # katalog-snapshot i minnet (TTL-cache) + cross-chain EAN-index. Rättvist
                      #   representativt pris: ICA/Coop = snitt över butiker (catalog_store_prices),
                      #   Axfood/CG = nationellt (catalog_products.price). Prisgolv 1 kr (källskräp).
     price_compare.py # tvärsnitts-analys: chain_summary, head_to_head, category_comparison,
                      #   matched_products. _PLAUSIBLE_RATIO=10 utesluter junk-spann konsekvent.
+    offers.py        # erbjudande-intensitet (tvärsnitt, direkt mot PG ur offers ~387k): per kedja
+                     #   erbjudanden/butik + medlemspris-andel + median-rabattdjup (savings/(price+savings),
+                     #   multibuy-säkert; Coop kodar rabatt som medlemspris -> djup saknas där) + per-kategori.
+    dispersion.py    # per-butik prisspridning ICA/Coop (catalog_store_prices). MÅTT = CV (stddev/mean),
+                     #   inte (max-min)/min (extremvärdes-statistik som växer med butiksantal + fångar ICA-
+                     #   viktvaror). Egen TTL-cache (~20s, LAZY warm vid 1:a request, ej lifespan). Junk-
+                     #   filter max/min<=10 i SQL; topp-lista capad max/min<=3 (verklig butiksskillnad).
+    timeseries.py    # omprissättning/största rörelser (catalog_price_observations, LAG). NATIONELLA kedjor
+                     #   endast (ICA/Coop = crawl-kadens-brus). EJ inflation - ~10 dagars historik + baslinje-
+                     #   artefakt -> ärligt etiketterat som reprissättnings-aktivitet tills historiken vuxit.
     geo.py           # Fas 3 geo-analys: läser matstat-tabellerna DIREKT (små+indexerade, ej in-memory).
                      #   price_by_urbanitet (ICA/Coop per-butik-index), chain_presence (kedje/format-
                      #   tillgång alla kedjor), price_vs_socioek (deso_stat), map_points (Leaflet).

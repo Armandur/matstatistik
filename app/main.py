@@ -12,7 +12,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.requests import Request
 
-from .analysis import assortment, catalog, geo, origin, price_compare, private_label
+from .analysis import (assortment, catalog, dispersion, geo, offers, origin, price_compare,
+                       private_label, timeseries)
 from .normalize import load_maps
 
 BASE = Path(__file__).resolve().parent
@@ -73,6 +74,21 @@ def api_private_label():
 @app.get("/api/origin")
 def api_origin():
     return origin.origin_overview()
+
+
+@app.get("/api/offers")
+def api_offers():
+    return offers.offer_overview()
+
+
+@app.get("/api/dispersion")
+def api_dispersion():
+    return dispersion.store_dispersion()
+
+
+@app.get("/api/repricing")
+def api_repricing():
+    return timeseries.repricing()
 
 
 @app.get("/api/geo/price-urbanitet")
