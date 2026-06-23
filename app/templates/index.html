@@ -29,6 +29,7 @@
       <button class="tab" data-target="offers">Erbjudanden</button>
       <button class="tab" data-target="dispersion">Butiksspridning</button>
       <button class="tab" data-target="repricing">Prisrörelser</button>
+      <button class="tab" data-target="trends">Trender</button>
       <button class="tab" data-target="geo">Geografi</button>
       <button class="tab" data-target="products">Varulista</button>
     </div>
@@ -177,6 +178,46 @@
       <div id="repMovers"></div>
     </section>
 
+    <section id="trends" class="panel">
+      <h2>Trender &ndash; pris över tid</h2>
+      <p class="caveat">&#9888; Historiken är fortfarande kort (~3 veckor) och de första crawl-dagarna
+        skrev en baslinje per vara, inte verkliga ändringar. Läs detta som <b>reprissättnings-rörelse</b>,
+        inte ett inflationsindex. Observationer är dessutom <b>append-on-change</b> (en rad bara när priset
+        ändras), så linjerna är trappstegsformade &ndash; ett platt parti betyder oförändrat pris.
+        <span id="trendsWindow" class="muted"></span></p>
+
+      <h3>Prisbana för en enskild vara</h3>
+      <p class="sub">Sök en vara på namn och se priset dag för dag, en linje per kedja. ICA/Coop snittas
+        över butiker per dag. En linje som tar slut = kedjan har slutat crawlas (ICA stannade 15 juni).</p>
+      <div class="controls">
+        <label>Sök vara
+          <input type="text" id="prodSearch" placeholder="t.ex. bregott, kaffe, banan&hellip;" autocomplete="off">
+        </label>
+        <span class="count" id="prodSearchCount"></span>
+      </div>
+      <div id="prodSearchResults" class="search-results"></div>
+      <div class="chart-wrap"><canvas id="productChart"></canvas></div>
+      <p class="sub" id="productChartHint">Välj en vara ovan för att rita dess prisbana.</p>
+
+      <h3>Prisindex för omprissatta varor <span class="muted">(nationella kedjor)</span></h3>
+      <p class="sub">Bara <b>Willys/Hemköp/City Gross</b> (ett pris per vara). Index = 100 vid start. Endast
+        varor som <b>bytt pris minst en gång</b> ingår &ndash; annars fryser indexet på 100 (under 3 % av
+        varorna omprissätts en given dag). Visar alltså vart de varor som faktiskt rör sig tar vägen, inte
+        hela sortimentet. <span id="trendsBasket" class="muted"></span></p>
+      <div class="chart-wrap"><canvas id="indexChart"></canvas></div>
+
+      <h3>Omprissättnings-aktivitet per dag <span class="muted">(nationella kedjor)</span></h3>
+      <p class="sub">Antal varor som bytte pris varje dag. Onboarding-dagarna (tonade) är baslinje-skrivningar,
+        inte verkliga ändringar.</p>
+      <div class="chart-wrap"><canvas id="activityChart"></canvas></div>
+
+      <h3>Var sker rörelsen? Kategori &times; dag <span class="muted">(nationella kedjor)</span></h3>
+      <p class="sub">Cellfärg = genomsnittlig prisrörelse den dagen bland de varor i kategorin som faktiskt
+        ändrades (<span style="color:#e3603b">rött = upp</span>, <span style="color:#1f9d57">grönt = ned</span>).
+        Tom cell = ingen omprissättning den dagen. Hovra för rörelse och antal varor.</p>
+      <div id="catHeatmap" class="heatmap-wrap"><div class="loading">Laddar&hellip;</div></div>
+    </section>
+
     <section id="geo" class="panel">
       <h2>Geografi &ndash; är det dyrare på landsbygden?</h2>
       <p class="sub">Butikerna lägesbestäms (point-in-polygon) till kommun/län, tätort/småort och DeSO
@@ -293,6 +334,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
           integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

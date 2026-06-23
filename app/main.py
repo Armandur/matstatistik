@@ -13,7 +13,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.requests import Request
 
 from .analysis import (assortment, catalog, dispersion, geo, offers, origin, price_compare,
-                       private_label, timeseries)
+                       private_label, timeseries, trends)
 from .normalize import load_maps
 
 BASE = Path(__file__).resolve().parent
@@ -24,6 +24,7 @@ templates = Jinja2Templates(directory=str(BASE / "templates"))
 async def lifespan(app: FastAPI):
     load_maps()       # kategori/tillverkar-mappning ur PG
     catalog.warm()    # förvärm katalog-snapshotet (annars lat vid första request)
+    trends.warm()     # förvärm nationell observations-pull (annars ~7 s vid första Trender-klick)
     yield
 
 
@@ -89,6 +90,31 @@ def api_dispersion():
 @app.get("/api/repricing")
 def api_repricing():
     return timeseries.repricing()
+
+
+@app.get("/api/trends/product-search")
+def api_trends_product_search(q: str = "", limit: int = Query(20, ge=1, le=50)):
+    return trends.product_search(q, limit=limit)
+
+
+@app.get("/api/trends/product-series")
+def api_trends_product_series(ean: str):
+    return trends.product_series(ean)
+
+
+@app.get("/api/trends/price-index")
+def api_trends_price_index():
+    return trends.price_index()
+
+
+@app.get("/api/trends/activity")
+def api_trends_activity():
+    return trends.repricing_activity()
+
+
+@app.get("/api/trends/category-heatmap")
+def api_trends_category_heatmap():
+    return trends.category_heatmap()
 
 
 @app.get("/api/geo/price-urbanitet")

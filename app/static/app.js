@@ -410,6 +410,121 @@ $("#catFilter").addEventListener("change", () => loadProducts(true));
 $("#sortSel").addEventListener("change", () => loadProducts(true));
 $("#moreBtn").addEventListener("click", () => loadProducts(false));
 
+// --- Trender (pris över tid) ---
+let trendsLoaded = false;
+let productChart = null, indexChart = null, activityChart = null;
+const dayLabel = (iso) => iso.slice(5); // "MM-DD"
+const destroyChart = (c) => { if (c) c.destroy(); };
+
+function lineOpts(yTitle) {
+  return {
+    responsive: true, maintainAspectRatio: false,
+    interaction: { mode: "index", intersect: false },
+    plugins: { legend: { labels: { color: "#cdd3da", boxWidth: 12, usePointStyle: true } } },
+    scales: {
+      x: { ticks: { color: "#9aa3ad", maxRotation: 0, autoSkip: true }, grid: { color: "rgba(255,255,255,0.06)" } },
+      y: { title: { display: !!yTitle, text: yTitle, color: "#9aa3ad" }, ticks: { color: "#9aa3ad" }, grid: { color: "rgba(255,255,255,0.06)" } },
+    },
+  };
+}
+
+async function loadTrends() {
+  const [idx, act, hm] = await Promise.all([
+    get("/api/trends/price-index"), get("/api/trends/activity"), get("/api/trends/category-heatmap"),
+  ]);
+  if (idx.dates.length) {
+    $("#trendsWindow").textContent = `Fönster: ${idx.dates[0]} – ${idx.dates[idx.dates.length - 1]}.`;
+    $("#trendsBasket").textContent = "Aktiv korg: " + idx.series.map((s) => `${s.label} ${num(s.basket)} varor`).join(" · ") + ".";
+  }
+  renderIndexChart(idx);
+  renderActivityChart(act);
+  renderHeatmap(hm);
+}
+
+function renderIndexChart(d) {
+  destroyChart(indexChart);
+  indexChart = new Chart($("#indexChart"), {
+    type: "line",
+    data: { labels: d.dates.map(dayLabel), datasets: d.series.map((s) => ({
+      label: s.label, data: s.index, borderColor: s.color, backgroundColor: s.color,
+      borderWidth: 2, pointRadius: 0, tension: 0.15, spanGaps: true })) },
+    options: lineOpts("Index (start = 100)"),
+  });
+}
+
+function renderActivityChart(d) {
+  // Hoppa över onboarding-dagarna (baslinje-skrivningar, 11k+ spik som spränger skalan)
+  const skip = new Set(d.onboarding || []);
+  const keep = d.dates.map((x, i) => (skip.has(x) ? -1 : i)).filter((i) => i >= 0);
+  const dates = keep.map((i) => d.dates[i]);
+  destroyChart(activityChart);
+  activityChart = new Chart($("#activityChart"), {
+    type: "line",
+    data: { labels: dates.map(dayLabel), datasets: d.series.map((s) => ({
+      label: s.label, data: keep.map((i) => s.counts[i]), borderColor: s.color, backgroundColor: s.color,
+      borderWidth: 2, pointRadius: 2, tension: 0.15 })) },
+    options: lineOpts("Varor som bytte pris"),
+  });
+}
+
+function heatColor(v) {
+  if (v == null) return "transparent";
+  const t = Math.min(1, Math.abs(v) / 8); // mätta vid ±8 %
+  return v > 0 ? `rgba(227,96,59,${0.12 + 0.78 * t})` : `rgba(31,157,87,${0.12 + 0.78 * t})`;
+}
+
+function renderHeatmap(d) {
+  if (!d.categories.length) { $("#catHeatmap").innerHTML = '<p class="sub">Ingen data ännu.</p>'; return; }
+  const head = `<tr><th class="hm-cat"></th>${d.dates.map((x) => `<th class="hm-day">${dayLabel(x)}</th>`).join("")}</tr>`;
+  const rows = d.categories.map((c) => {
+    const cells = c.deltas.map((v, i) => {
+      const m = c.movers ? c.movers[i] : 0;
+      const title = v == null ? `${c.label} ${d.dates[i]}: ingen omprissättning`
+        : `${c.label} ${d.dates[i]}: ${v > 0 ? "+" : ""}${v} % (${m} varor)`;
+      return `<td class="hm-cell" style="background:${heatColor(v)}" title="${esc(title)}"></td>`;
+    }).join("");
+    return `<tr><td class="hm-cat">${esc(c.label)} <span class="muted">${num(c.n)}</span></td>${cells}</tr>`;
+  }).join("");
+  $("#catHeatmap").innerHTML = `<table class="heatmap">${head}${rows}</table>`;
+}
+
+// Produktsök -> prisbana
+let searchTimer = null;
+$("#prodSearch").addEventListener("input", (e) => {
+  clearTimeout(searchTimer);
+  const q = e.target.value.trim();
+  if (q.length < 2) { $("#prodSearchResults").innerHTML = ""; $("#prodSearchCount").textContent = ""; return; }
+  searchTimer = setTimeout(() => doProductSearch(q).catch((err) => console.error(err)), 250);
+});
+
+async function doProductSearch(q) {
+  const d = await get("/api/trends/product-search?q=" + encodeURIComponent(q));
+  $("#prodSearchCount").textContent = d.results.length ? `${d.results.length} träffar` : "inga träffar";
+  $("#prodSearchResults").innerHTML = d.results.map((r) => `
+    <button class="search-hit" data-ean="${esc(r.ean)}">
+      <span class="hit-name">${esc(r.name)}</span>
+      <span class="hit-meta"><span class="tag">${esc(r.category_label)}</span>
+        ${r.chains.map((c) => `<span class="dot" style="background:${c.color}" title="${esc(c.label)}"></span>`).join("")}</span>
+    </button>`).join("");
+  $("#prodSearchResults").querySelectorAll(".search-hit").forEach((b) =>
+    b.addEventListener("click", () => showProductSeries(b.dataset.ean).catch((err) => console.error(err))));
+}
+
+async function showProductSeries(ean) {
+  $("#productChartHint").textContent = "Laddar…";
+  const d = await get("/api/trends/product-series?ean=" + encodeURIComponent(ean));
+  if (!d.dates.length) { $("#productChartHint").textContent = "Ingen prishistorik för den varan."; return; }
+  $("#productChartHint").textContent = d.name || "";
+  destroyChart(productChart);
+  productChart = new Chart($("#productChart"), {
+    type: "line",
+    data: { labels: d.dates.map(dayLabel), datasets: d.series.map((s) => ({
+      label: s.label, data: s.prices, borderColor: s.color, backgroundColor: s.color,
+      borderWidth: 2, pointRadius: 2, stepped: true, spanGaps: false })) },
+    options: lineOpts("Pris (kr)"),
+  });
+}
+
 // --- Geografi ---
 // Index-bar: 100 = kedjenorm. Skala 90-115 -> 0-100% bredd så små skillnader syns.
 function idxBar(index, color, dim) {
@@ -714,6 +829,10 @@ function showTab(id) {
   if (id === "dispersion" && !dispLoaded) {
     dispLoaded = true;
     loadDispersion().catch((e) => { dispLoaded = false; console.error(e); });
+  }
+  if (id === "trends" && !trendsLoaded) {
+    trendsLoaded = true;
+    loadTrends().catch((e) => { trendsLoaded = false; console.error(e); });
   }
 }
 tabs.forEach((t) => t.addEventListener("click", () => showTab(t.dataset.target)));

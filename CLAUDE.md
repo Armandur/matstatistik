@@ -54,6 +54,14 @@ app/
     timeseries.py    # omprissättning/största rörelser (catalog_price_observations, LAG). NATIONELLA kedjor
                      #   endast (ICA/Coop = crawl-kadens-brus). EJ inflation - ~10 dagars historik + baslinje-
                      #   artefakt -> ärligt etiketterat som reprissättnings-aktivitet tills historiken vuxit.
+    trends.py        # tidsserie-vyer (pris ÖVER TID, Chart.js i frontend): product_series (en varas pris dag
+                     #   för dag, en linje/kedja, alla kedjor; axel ur varans egna datum - EJ _window: min/max
+                     #   (observed_at) är 7s full scan på otext-indexerad kolumn, men idx_cpo_ean ~20ms),
+                     #   price_index (medel-index OMPRISSATTA varor/kedja, national; platta varor exkluderas
+                     #   annars fryser index på 100), repricing_activity (ändringar/dag), category_heatmap
+                     #   (medel-rörelse bland varor som faktiskt ändrades/dag, national). De tre national-vyerna
+                     #   delar EN cachad pull (_get_national, lås+TTL; chain IN national = full scan, warm:as i
+                     #   lifespan). Forward-fill -> trappstegslinjer; ICA-linje kapas vid sista obs (crawl stannade).
     geo.py           # Fas 3 geo-analys: läser matstat-tabellerna DIREKT (små+indexerade, ej in-memory).
                      #   price_by_urbanitet (ICA/Coop per-butik-index), chain_presence (kedje/format-
                      #   tillgång alla kedjor), price_vs_socioek (deso_stat), map_points (Leaflet).

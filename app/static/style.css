@@ -131,4 +131,21 @@ footer { color: var(--muted); font-size: 12px; padding: 10px 20px 40px; max-widt
 .movers2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .movers2 .mlbl { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
 .movers2 .matrix td { padding: 5px 8px; }
+/* Trender: Chart.js-canvas, produktsök, kategori-heatmap */
+.caveat { background: rgba(227,96,59,.08); border: 1px solid rgba(227,96,59,.25); border-radius: 8px; padding: 10px 12px; font-size: 13px; color: var(--muted); margin: 0 0 14px; }
+.chart-wrap { position: relative; height: 320px; margin: 4px 0 8px; }
+input[type="text"]#prodSearch { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 8px 11px; font-size: 13px; min-width: 280px; }
+.search-results { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; max-height: 260px; overflow-y: auto; }
+.search-hit { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-weight: 400; }
+.search-hit:hover { border-color: var(--accent); filter: none; }
+.search-hit .hit-name { font-size: 13px; }
+.search-hit .hit-meta { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.heatmap-wrap { overflow-x: auto; }
+table.heatmap { border-collapse: separate; border-spacing: 2px; width: auto; }
+table.heatmap th { text-transform: none; letter-spacing: 0; font-size: 10px; padding: 2px 3px; }
+table.heatmap th.hm-cat, table.heatmap td.hm-cat { text-align: left; white-space: nowrap; font-size: 12px; color: var(--text); text-transform: none; letter-spacing: 0; position: sticky; left: 0; background: var(--panel); padding-right: 10px; }
+table.heatmap td.hm-cat .muted { font-size: 11px; }
+.hm-day { color: var(--muted); }
+.hm-cell { width: 22px; height: 20px; border-radius: 3px; background: transparent; }
+table.heatmap tbody tr:hover { background: transparent; }
 @media (max-width: 720px) { .movers2 { grid-template-columns: 1fr; } }
