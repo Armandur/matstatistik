@@ -17,13 +17,16 @@ PORT = int(os.getenv("PORT", "8800"))
 # Datan är ett snapshot som ändras långsamt (crawl), så en lång TTL räcker.
 CATALOG_TTL_SECONDS = int(os.getenv("CATALOG_TTL_SECONDS", "1800"))
 
-# De sex kedjorna + visningsnamn/färg (matchar matbutikers paletter löst).
+# De sex kedjorna + visningsnamn/färg. Färgerna SPEGLAR matbutikers kanoniska palett
+# (web/admin.js CHAIN_COLOR) så kedjorna har samma färg i båda apparna. Distinkta nyanser
+# (Willys mörkröd, Hemköp orange, City Gross lila) - inte tre snarlika rödtoner - så linjerna
+# i trend-diagrammen går att skilja åt.
 CHAINS = {
     "ica": {"label": "ICA", "color": "#e3000b"},
-    "coop": {"label": "Coop", "color": "#00a13a"},
-    "willys": {"label": "Willys", "color": "#e2001a"},
-    "hemkop": {"label": "Hemköp", "color": "#d6121f"},
-    "citygross": {"label": "City Gross", "color": "#0a4f9e"},
+    "coop": {"label": "Coop", "color": "#00a651"},
+    "willys": {"label": "Willys", "color": "#b71c1c"},
+    "hemkop": {"label": "Hemköp", "color": "#f57c00"},
+    "citygross": {"label": "City Gross", "color": "#6a3d9a"},
     "lidl": {"label": "Lidl", "color": "#0050aa"},
 }
 
