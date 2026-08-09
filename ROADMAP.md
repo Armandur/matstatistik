@@ -39,8 +39,21 @@
   (deso_stat), Leaflet-karta. Datalagret byggs av `scripts/ingest_*.py` (se GEO-PLAN.md), allt i
   schemat `matstat` (PostGIS).
 
+- **Trender** (`trends.py`, flik "Trender") - faktiska kurvor över tid: produkt-prisbana per kedja,
+  prisindex för omprissatta varor (nationella kedjor, dag 0 = 100), reprissättnings-aktivitet per dag,
+  kategori-heatmap. ICA/Coop är medvetet uteslutna ur index/aktivitet/heatmap (per-butik-kadens);
+  produkt-prisbanan tar med dem, snittat över butiker.
+
 ## Nästa (tvärsnitt, signal direkt - ingen historik krävs)
 
+- **Insikts-genomgång 2026-08-09** (backlog doc `01KZKCDC`, projekt matbutiker) - vad ~9 veckors
+  historik låser upp, med mätt dataläge per kedja. Rangordnade kandidater: (1) verifierat rabattdjup
+  (erbjudande x hyllpris - `offer_observations` mot `catalog_store_prices`/`ica_ecom_prices`, äkta
+  per-butik för ICA/Coop, bara nationellt för Axfood/CG), (2) kampanjcykler ur enbart offers,
+  (3) ta in ICA/Coop i tidsserierna (kräver aggregat per vara+dag före index, och ICA-serien måste
+  börja 07-20 - hål 06-22..07-19), (4) geografisk prisutveckling, (5) shrinkflation som händelselista,
+  (6) sortimentsomsättning ur `first_seen`/`last_seen`, (7) pris per näringsenhet (19% täckning,
+  urvalsbias måste redovisas).
 - ~~Jämförpris-anomalier (samma EAN)~~ - UTGÅR: för samma EAN är förpackningen identisk, så
   jämförpris-spridningen är proportionell mot råpris-spridningen som redan visas i "Matchade varor".
   En meningsfull variant kräver matchning av OLIKA EAN (substitut) eller outlier-detektion inom
@@ -54,12 +67,15 @@
     sysselsättning). Möjliggör t.ex. pris vs medelålder/barnfamiljer per område.
   - **Åldersfiltrerad ekonomisk standard** (Alder 20-64) för att undvika student-DeSO-fallgropen.
   - Mekaniskt, lågprioriterat (Rasmus 2026-06-07: "mest relevant med det vi har nu").
-- **Tidsserier / riktig inflation (när historiken vuxit)** - prisutveckling per kategori/kedja som
+- **Riktig inflation (fortfarande INTE mogen 2026-08-09)** - prisutveckling per kategori/kedja som
   INDEX över tid (carry-forward av append-on-change-luckor), inte bara rörelse-räkning som dagens
   "Prisrörelser". Shrinkflation (jämförpris upp men styckpris stilla). Matpris-index över en kurerad
   varukorg över tid. **Vänta** - 2026-06-13 fanns ~10 dagars historik dominerad av onboardings-baslinjen;
   national-kedjorna har bara 1-3 % omprissatta varor -> en kurva blir platt/artefakt-tung. Bygg när det
   finns några veckor av steady-state-ändringar (ICA/Coop per-butik-crawlen schemalagd 2026-06-10).
+  **Läget 2026-08-09:** fönstret är nu ~9 veckor, men ett inflationstal bär fortfarande inte - korgen
+  i `price_index` innehåller bara varor som ÄNDRAT pris (selektionsbias nedåt), och ICA saknar
+  observationer 06-22..07-19. Rörelse-vyerna är ärliga; kalla dem inte inflation.
 
 ## Tekniska noter / framtida förbättringar
 
